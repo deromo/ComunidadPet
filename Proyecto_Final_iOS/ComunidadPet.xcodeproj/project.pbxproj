@@ -1,0 +1,405 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0CE66EE6C7CFECE4FB4FCD0C /* FormularioPublicacionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8DF2068FAAC8589BB64DE3 /* FormularioPublicacionView.swift */; };
+		11D6685EF0FA6280A1E8F080 /* PublicacionMascota.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A904AF183AF9461380C812 /* PublicacionMascota.swift */; };
+		240A703270AE5E51AF97CD2D /* ladrido.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 69733F30ACAA80245C938210 /* ladrido.mp3 */; };
+		600F5EDD82C84D0EFDFAE65E /* MuroPrincipalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50DEE7B7A048F26E5ACE2B0D /* MuroPrincipalView.swift */; };
+		63529A9A92324693F8F9BC7E /* DetallePublicacionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60ABD6327236D5C8A2F8177 /* DetallePublicacionView.swift */; };
+		7A8D67E529A8C0A1E6F0BEFA /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA4C75CC9BDF1626BD92848 /* LocationManager.swift */; };
+		7CB460D4DEC17C9C4A932F4D /* maullido.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 308A9B37CCA837290129F578 /* maullido.mp3 */; };
+		9BD67EC40929405D18478806 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48F152A97587A456F39E5301 /* Foundation.framework */; };
+		AE69540D499F924306B6D57B /* silbato.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = CF61FA54EED24B73DF29EC83 /* silbato.mp3 */; };
+		B12F3744086CCD06197FA58B /* ComunidadPetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69AFBBDE4B4306549337D38 /* ComunidadPetApp.swift */; };
+		DD467FB23AA54486943AB957 /* AudioManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E25DAD81D7BEB699FC419F7 /* AudioManager.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		2CA4C75CC9BDF1626BD92848 /* LocationManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
+		2E25DAD81D7BEB699FC419F7 /* AudioManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AudioManager.swift; sourceTree = "<group>"; };
+		308A9B37CCA837290129F578 /* maullido.mp3 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.mp3; path = maullido.mp3; sourceTree = "<group>"; };
+		48F152A97587A456F39E5301 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		50DEE7B7A048F26E5ACE2B0D /* MuroPrincipalView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MuroPrincipalView.swift; sourceTree = "<group>"; };
+		69733F30ACAA80245C938210 /* ladrido.mp3 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.mp3; path = ladrido.mp3; sourceTree = "<group>"; };
+		729BC8C24FE0FE3B5EB268A5 /* ComunidadPet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ComunidadPet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A69AFBBDE4B4306549337D38 /* ComunidadPetApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ComunidadPetApp.swift; sourceTree = "<group>"; };
+		BA8DF2068FAAC8589BB64DE3 /* FormularioPublicacionView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FormularioPublicacionView.swift; sourceTree = "<group>"; };
+		C60ABD6327236D5C8A2F8177 /* DetallePublicacionView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DetallePublicacionView.swift; sourceTree = "<group>"; };
+		CF61FA54EED24B73DF29EC83 /* silbato.mp3 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.mp3; path = silbato.mp3; sourceTree = "<group>"; };
+		F0A904AF183AF9461380C812 /* PublicacionMascota.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PublicacionMascota.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		93DB995A4DA0B54119F930E0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9BD67EC40929405D18478806 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		123B3C9A2CD3122E07F426B8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				729BC8C24FE0FE3B5EB268A5 /* ComunidadPet.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3CA70463E9463C40FA1028D8 = {
+			isa = PBXGroup;
+			children = (
+				123B3C9A2CD3122E07F426B8 /* Products */,
+				B5E1810BAA42A1A47F957737 /* Frameworks */,
+				A800722617C9CC68AF9A87B2 /* App */,
+				6F9A0B748B96B162CAF2B73C /* Models */,
+				C512F021A8CB23AEF083F0DD /* Services */,
+				45C769C365794095CD7208FA /* Views */,
+				437370A9DF6A9F5676513B63 /* Resources */,
+			);
+			sourceTree = "<group>";
+		};
+		437370A9DF6A9F5676513B63 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				69733F30ACAA80245C938210 /* ladrido.mp3 */,
+				308A9B37CCA837290129F578 /* maullido.mp3 */,
+				CF61FA54EED24B73DF29EC83 /* silbato.mp3 */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		45C769C365794095CD7208FA /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				C60ABD6327236D5C8A2F8177 /* DetallePublicacionView.swift */,
+				BA8DF2068FAAC8589BB64DE3 /* FormularioPublicacionView.swift */,
+				50DEE7B7A048F26E5ACE2B0D /* MuroPrincipalView.swift */,
+			);
+			name = Views;
+			path = Views;
+			sourceTree = "<group>";
+		};
+		6F9A0B748B96B162CAF2B73C /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F0A904AF183AF9461380C812 /* PublicacionMascota.swift */,
+			);
+			name = Models;
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A800722617C9CC68AF9A87B2 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A69AFBBDE4B4306549337D38 /* ComunidadPetApp.swift */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+		B5E1810BAA42A1A47F957737 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D25318D259EE2354B0E2E747 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		C512F021A8CB23AEF083F0DD /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				2E25DAD81D7BEB699FC419F7 /* AudioManager.swift */,
+				2CA4C75CC9BDF1626BD92848 /* LocationManager.swift */,
+			);
+			name = Services;
+			path = Services;
+			sourceTree = "<group>";
+		};
+		D25318D259EE2354B0E2E747 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				48F152A97587A456F39E5301 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F104500A1487AC1F58E7CBBE /* ComunidadPet */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4376656191BFD0F68F487912 /* Build configuration list for PBXNativeTarget "ComunidadPet" */;
+			buildPhases = (
+				882D311525E8DACBC86AE826 /* Sources */,
+				93DB995A4DA0B54119F930E0 /* Frameworks */,
+				D0F9A151E179976E07A4F406 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ComunidadPet;
+			productName = ComunidadPet;
+			productReference = 729BC8C24FE0FE3B5EB268A5 /* ComunidadPet.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CF040897E55131436CCC1D37 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = E2C98B6A162A6D5B475FE08A /* Build configuration list for PBXProject "ComunidadPet" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 3CA70463E9463C40FA1028D8;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 123B3C9A2CD3122E07F426B8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F104500A1487AC1F58E7CBBE /* ComunidadPet */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D0F9A151E179976E07A4F406 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				240A703270AE5E51AF97CD2D /* ladrido.mp3 in Resources */,
+				7CB460D4DEC17C9C4A932F4D /* maullido.mp3 in Resources */,
+				AE69540D499F924306B6D57B /* silbato.mp3 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		882D311525E8DACBC86AE826 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B12F3744086CCD06197FA58B /* ComunidadPetApp.swift in Sources */,
+				11D6685EF0FA6280A1E8F080 /* PublicacionMascota.swift in Sources */,
+				DD467FB23AA54486943AB957 /* AudioManager.swift in Sources */,
+				7A8D67E529A8C0A1E6F0BEFA /* LocationManager.swift in Sources */,
+				63529A9A92324693F8F9BC7E /* DetallePublicacionView.swift in Sources */,
+				0CE66EE6C7CFECE4FB4FCD0C /* FormularioPublicacionView.swift in Sources */,
+				600F5EDD82C84D0EFDFAE65E /* MuroPrincipalView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		53B930A4A1EB43A795DBD6E1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = ComunidadPet;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Necesitamos tu ubicación para registrar el punto de avistamiento y calcular la distancia hacia las mascotas.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sebaschairez.ComunidadPet;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		54BD9309C9BB16ED3A1B3E3C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = ComunidadPet;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Necesitamos tu ubicación para registrar el punto de avistamiento y calcular la distancia hacia las mascotas.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sebaschairez.ComunidadPet;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D692B43E85A7CA2AAB9306FF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F608A0CE359ED6B36F10822A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4376656191BFD0F68F487912 /* Build configuration list for PBXNativeTarget "ComunidadPet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				54BD9309C9BB16ED3A1B3E3C /* Release */,
+				53B930A4A1EB43A795DBD6E1 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E2C98B6A162A6D5B475FE08A /* Build configuration list for PBXProject "ComunidadPet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F608A0CE359ED6B36F10822A /* Debug */,
+				D692B43E85A7CA2AAB9306FF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = CF040897E55131436CCC1D37 /* Project object */;
+}
