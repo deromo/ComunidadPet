@@ -1,5 +1,20 @@
 # Guía de Integración y Ejecución en Xcode — ComunidadPet
 
+## Abrir el proyecto incluido (Mac)
+
+El repositorio ya incluye `ComunidadPet.xcodeproj` con el código Swift, SwiftData, los tres audios y el permiso de ubicación configurados. Los pasos 1 a 4 de esta guía quedan como referencia para reconstruirlo desde cero.
+
+1. Abre `Proyecto_Final_iOS/ComunidadPet.xcodeproj` en Xcode.
+2. Selecciona el esquema **ComunidadPet** y un simulador con **iOS 17 o posterior**.
+3. Presiona **Cmd + B** para compilar y **Cmd + R** para ejecutar.
+4. Configura una ubicación simulada y continúa con las pruebas y capturas del paso 5.
+
+Para ejecutar en un iPhone físico, selecciona tu equipo de desarrollo en **Signing & Capabilities** y usa un identificador de paquete disponible para tu cuenta. El simulador no requiere configurar un equipo.
+
+Validado en Mac con Xcode 27: compilación correcta y ejecución en iPhone 12 con iOS 18.6. Se comprobó registro con foto y GPS simulado, swipe, zoom/arrastre y persistencia después de terminar y reabrir la app. El botón de audio se pulsó, pero no se confirmó auditivamente la reproducción.
+
+---
+
 ¡Hola! Toda la programación de la aplicación (pantallas, base de datos local, sensor GPS, gestos táctiles y validaciones) ya está lista dentro de las carpetas `App`, `Models`, `Services` y `Views`, junto con los efectos de sonido dentro de `Resources`.
 
 **No es necesario escribir código nuevo.** Solo debes seguir estos 5 pasos en tu Mac para crear el proyecto oficial de Xcode, conectar los archivos y probar la app.
