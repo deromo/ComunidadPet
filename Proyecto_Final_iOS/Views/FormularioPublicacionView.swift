@@ -68,8 +68,10 @@ struct FormularioPublicacionView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(maxHeight: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
                             .frame(maxWidth: .infinity)
+                            .padding(6)
+                            .background(ComunidadPetStyle.forest.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
                     }
                 }
                 
@@ -97,17 +99,26 @@ struct FormularioPublicacionView: View {
                             }
                         }
                         .buttonStyle(.bordered)
+                        .tint(ComunidadPetStyle.forestText)
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ComunidadPetStyle.canvas)
             .navigationTitle(publicacionAEditar == nil ? "Nueva Publicación" : "Editar Publicación")
             .navigationBarTitleDisplayMode(.inline)
+            .tint(ComunidadPetStyle.forestText)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") { validarYGuardar() }
+                    Button {
+                        validarYGuardar()
+                    } label: {
+                        Text("Guardar")
+                            .fontWeight(.semibold)
+                    }
                 }
             }
             .alert("Datos incompletos", isPresented: $mostrarAlertaError) {

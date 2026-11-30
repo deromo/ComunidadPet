@@ -14,8 +14,7 @@ struct DetallePublicacionView: View {
     
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Fotografía interactiva con Gestos Tap y Drag
+            VStack(alignment: .leading, spacing: 18) {
                 ZStack(alignment: .bottomTrailing) {
                     if let data = publicacion.fotoData, let uiImage = UIImage(data: data) {
                         Image(uiImage: uiImage)
@@ -24,9 +23,8 @@ struct DetallePublicacionView: View {
                             .scaleEffect(escalaZoom)
                             .offset(desplazamiento)
                             .frame(maxWidth: .infinity, minHeight: 240, maxHeight: 300)
-                            .background(Color.black.opacity(0.05))
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            // GESTO 2: Doble Tap para alternar Zoom 2x
+                            .background(ComunidadPetStyle.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 22))
                             .onTapGesture(count: 2) {
                                 withAnimation(.spring()) {
                                     if escalaZoom > 1.0 {
@@ -38,7 +36,6 @@ struct DetallePublicacionView: View {
                                     }
                                 }
                             }
-                            // GESTO 3: Drag (arrastre) para inspeccionar la foto ampliada
                             .gesture(
                                 DragGesture()
                                     .onChanged { valor in
@@ -54,41 +51,48 @@ struct DetallePublicacionView: View {
                                     }
                             )
                     } else {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.secondary.opacity(0.15))
+                        RoundedRectangle(cornerRadius: 22)
+                            .fill(ComunidadPetStyle.forest.opacity(0.08))
                             .frame(height: 200)
                             .overlay {
                                 VStack {
                                     Image(systemName: "photo")
-                                        .font(.largeTitle)
+                                        .font(.system(size: 34, weight: .light))
                                     Text("Sin fotografía adjunta")
-                                        .font(.caption)
+                                        .font(.subheadline)
                                 }
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(ComunidadPetStyle.forestText.opacity(0.65))
                             }
                     }
                     
                     if publicacion.fotoData != nil {
                         Text("Doble toque para zoom • Arrastra para mover")
-                            .font(.caption2)
-                            .padding(6)
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
                             .background(.ultraThinMaterial)
                             .clipShape(Capsule())
-                            .padding(8)
+                            .padding(12)
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 22))
                 
-                // Encabezado y categoría
-                HStack {
+                HStack(spacing: 8) {
                     Label(publicacion.categoria.rawValue, systemImage: publicacion.categoria.icono)
-                        .font(.subheadline.bold())
+                        .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.blue.opacity(0.15))
-                        .foregroundStyle(.blue)
+                        .padding(.vertical, 7)
+                        .background(ComunidadPetStyle.color(for: publicacion.categoria).opacity(0.14))
+                        .foregroundStyle(ComunidadPetStyle.color(for: publicacion.categoria))
                         .clipShape(Capsule())
                     
-                    Spacer()
+                    if publicacion.resuelto {
+                        Label("Resuelto", systemImage: "checkmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ComunidadPetStyle.forestText)
+                    }
+
+                    Spacer(minLength: 4)
                     
                     Text(publicacion.fechaPublicacion.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption)
@@ -96,43 +100,56 @@ struct DetallePublicacionView: View {
                 }
                 
                 Text(publicacion.titulo)
-                    .font(.title2.bold())
+                    .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
                 
-                Text("Mascota: \(publicacion.nombreMascota) (\(publicacion.especie))")
-                    .font(.headline)
+                Label("\(publicacion.nombreMascota) · \(publicacion.especie)", systemImage: "pawprint.fill")
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 
-                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Detalles")
+                        .font(.headline)
+                    Text(publicacion.descripcion.isEmpty ? "Sin descripción adicional." : publicacion.descripcion)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(ComunidadPetStyle.card, in: RoundedRectangle(cornerRadius: 18))
                 
-                // Descripción
-                Text("Detalles")
-                    .font(.headline)
-                Text(publicacion.descripcion.isEmpty ? "Sin descripción adicional." : publicacion.descripcion)
-                    .font(.body)
-                
-                // Botón Multimedia de Audio (3.4)
                 Button {
                     audioManager.reproducirSonido(nombre: publicacion.sonidoAsociado)
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
                         Image(systemName: "speaker.wave.3.fill")
-                        Text("Reproducir sonido asociado (\(publicacion.sonidoAsociado.capitalized))")
-                            .bold()
+                            .font(.title3)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Escuchar sonido")
+                                .font(.headline)
+                            Text(publicacion.sonidoAsociado.capitalized)
+                                .font(.caption)
+                                .opacity(0.85)
+                        }
+                        Spacer()
+                        Image(systemName: "play.fill")
+                            .font(.caption.weight(.bold))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.indigo)
                     .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ComunidadPetStyle.forest, in: RoundedRectangle(cornerRadius: 18))
                 }
+                .buttonStyle(.plain)
                 
-                // Tarjeta de Ubicación GPS y Contacto
                 VStack(alignment: .leading, spacing: 8) {
                     Label(
                         locationManager.distanciaTexto(haciaLatitud: publicacion.latitud, longitud: publicacion.longitud),
                         systemImage: "location.circle.fill"
                     )
-                    .font(.subheadline.bold())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ComunidadPetStyle.forestText)
                     
                     Text(String(format: "Coordenadas: %.5f, %.5f", publicacion.latitud, publicacion.longitud))
                         .font(.caption)
@@ -140,17 +157,18 @@ struct DetallePublicacionView: View {
                     
                     Label("Contacto: \(publicacion.telefonoContacto)", systemImage: "phone.fill")
                         .font(.subheadline)
-                        .padding(.top, 4)
+                        .padding(.top, 6)
                 }
-                .padding()
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .background(ComunidadPetStyle.card, in: RoundedRectangle(cornerRadius: 18))
             }
-            .padding()
+            .padding(16)
         }
+        .background(ComunidadPetStyle.canvas)
         .navigationTitle("Ficha de Mascota")
         .navigationBarTitleDisplayMode(.inline)
+        .tint(ComunidadPetStyle.forestText)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Editar") {
