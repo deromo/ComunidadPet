@@ -4,592 +4,610 @@ import MapKit
 import UIKit
 
 struct DetallePublicacionView: View {
-    @Environment(\.modelContext) private var modelContext
+    let publicacion: PublicacionMascota
+
+    @Environment(\.modelContext) private var contexto
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @Environment(\.colorScheme) private var scheme
-    
-    @Bindable var publicacion: PublicacionMascota
-    @ObservedObject var locationManager: LocationManager
-    @ObservedObject var audioManager: AudioManager
-    var onMostrarToast: (String) -> Void
-    
-    @State private var mostrarEdicion = false
-    @State private var mostrarConfirmacionEliminar = false
-    
-    // Gestos de zoom (Doble toque / Pellizco) y arrastre limitado cuando hay zoom
-    @State private var escalaZoom: CGFloat = 1.0
-    @State private var escalaBase: CGFloat = 1.0
-    @State private var desplazamiento: CGSize = .zero
-    @State private var desplazamientoAcumulado: CGSize = .zero
-    
+    @EnvironmentObject private var ubicacion: LocationManager
+    @EnvironmentObject private var audio: AudioManager
+    @EnvironmentObject private var avisos: CentroAvisos
+    @EnvironmentObject private var estado: EstadoApp
+
+    @State private var editando = false
+    @State private var confirmarEliminar = false
+    @State private var verFoto = false
+
+    private var acciones: AccionesPublicacion {
+        AccionesPublicacion(contexto: contexto, avisos: avisos)
+    }
+
+    private var sonido: TipoSonidoMascota {
+        TipoSonidoMascota.desde(archivo: publicacion.sonidoAsociado)
+    }
+
+    private var sonando: Bool {
+        audio.estaSonando(publicacion.sonidoAsociado)
+    }
+
     var body: some View {
-        let accent = PetTheme.accent(for: publicacion.categoria)
-        
-        ZStack {
-            AmbientMeshBackground()
-            
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    heroFotografia(accent: accent)
-                    
-                    tarjetaIdentidadYEstado(accent: accent)
-                    
-                    // Fila Bento de 2 columnas: Audio Interactivo + Ficha Rápida
-                    HStack(alignment: .top, spacing: 12) {
-                        tarjetaAudioInteractivo(accent: accent)
-                        tarjetaFichaRapida(accent: accent)
-                    }
-                    
-                    tarjetaDescripcion
-                    
-                    tarjetaUbicacionYMapa(accent: accent)
-                    
-                    tarjetaContactoRapido(accent: accent)
-                    
-                    botonEliminarSeguro
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 70)
-                .padding(.bottom, 32)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                portada
+                encabezado
+                accionesRapidas
+                ficha
+                descripcion
             }
-            
-            // Barra superior flotante Glassmórfica
-            VStack {
-                barraSuperiorGlass(accent: accent)
-                Spacer()
-            }
-            
-            if mostrarConfirmacionEliminar {
-                GlassConfirmationDialog(
-                    titulo: "¿Eliminar esta ficha?",
-                    mensaje: "Se eliminará la publicación de \(publicacion.nombreMascota) de este dispositivo.",
-                    tituloConfirmar: "Eliminar",
-                    onCancelar: {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            mostrarConfirmacionEliminar = false
-                        }
-                    },
-                    onConfirmar: {
-                        modelContext.delete(publicacion)
-                        mostrarConfirmacionEliminar = false
-                        onMostrarToast("Publicación eliminada")
-                        dismiss()
-                    }
-                )
-                .zIndex(50)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
+        }
+        .background(Paleta.papel)
+        .safeAreaInset(edge: .bottom) { barraContacto }
+        .navigationTitle(publicacion.nombreMascota)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { barraSuperior }
+        .sheet(isPresented: $editando) {
+            FormularioPublicacionView(publicacionAEditar: publicacion)
+        }
+        .confirmationDialog(
+            "¿Eliminar la publicación de \(publicacion.nombreMascota)?",
+            isPresented: $confirmarEliminar,
+            titleVisibility: .visible
+        ) {
+            Button("Eliminar publicación", role: .destructive) { eliminar() }
+        } message: {
+            Text("Podrás deshacerlo durante unos segundos.")
+        }
+        .fullScreenCover(isPresented: $verFoto) {
+            if let imagen = CacheImagenes.imagen(de: publicacion, maxPixeles: 2400) {
+                VisorFoto(imagen: imagen, presentado: $verFoto)
+            } else {
+                Color.black.ignoresSafeArea().onAppear { verFoto = false }
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $mostrarEdicion) {
-            FormularioPublicacionView(
-                locationManager: locationManager,
-                audioManager: audioManager,
-                publicacionAEditar: publicacion,
-                onGuardarExito: { msg in
-                    onMostrarToast(msg)
-                }
-            )
-            .presentationCornerRadius(32)
-            .presentationDragIndicator(.visible)
+        .onDisappear {
+            // Abrir el visor de fotos no debe cortar el sonido.
+            if !verFoto { audio.detener() }
         }
     }
-    
-    // MARK: - Barra Superior Glassmórfica
-    private func barraSuperiorGlass(accent: Color) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                audioManager.detener()
-                dismiss()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .bold))
-                    Text("Muro")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+
+    // MARK: - Portada
+
+    @ViewBuilder
+    private var portada: some View {
+        let tieneFoto = publicacion.fotoData != nil
+        Button {
+            if tieneFoto { abrirVisor() }
+        } label: {
+            FotoMascota(publicacion: publicacion, alto: tieneFoto ? 250 : 150, maxPixeles: 1400)
+                .overlay(alignment: .topLeading) {
+                    SelloEstampado(publicacion: publicacion)
+                        .padding(14)
                 }
-                .foregroundStyle(PetTheme.primaryText(scheme))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .glassCard(cornerRadius: 20)
+                .overlay(alignment: .bottomTrailing) {
+                    if tieneFoto {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Paleta.tintaFija)
+                            .frame(width: 32, height: 32)
+                            .background(Paleta.hoja, in: Circle())
+                            .overlay(Circle().strokeBorder(Paleta.tintaFija, lineWidth: 1.5))
+                            .padding(12)
+                    }
+                }
+                .caraBrutal(Paleta.hoja, radio: 18)
+        }
+        .buttonStyle(PresionBrutal(radio: 18, distancia: tieneFoto ? 4 : 0))
+        .disabled(!tieneFoto)
+        .padding(.trailing, 4)
+        .accessibilityLabel(tieneFoto ? "Foto de \(publicacion.nombreMascota)" : "Sin foto")
+        .accessibilityHint(tieneFoto ? "Abre la foto en pantalla completa" : "")
+    }
+
+    private func abrirVisor() {
+        // El visor hace su propia animación de entrada; se quita la del sistema.
+        var transaccion = Transaction()
+        transaccion.disablesAnimations = true
+        withTransaction(transaccion) { verFoto = true }
+    }
+
+    // MARK: - Encabezado
+
+    private var encabezado: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(publicacion.nombreMascota)
+                .font(.nombreFicha)
+                .foregroundStyle(Paleta.tinta)
+            Text(publicacion.titulo)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Paleta.tintaSecundaria)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if publicacion.resuelto {
+                Label(publicacion.categoria.mensajeResuelto, systemImage: "checkmark.seal.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Paleta.tintaFija)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .caraBrutal(Paleta.exito, radio: 12, borde: 1.5)
+                    .padding(.top, 8)
+                    .transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity))
             }
-            .buttonStyle(TactileButtonStyle())
-            
-            Spacer()
-            
-            Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                    publicacion.esFavorito.toggle()
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: publicacion.resuelto)
+    }
+
+    // MARK: - Acciones rápidas (como Reproducir sonido / Cómo llegar en Encontrar)
+
+    private var accionesRapidas: some View {
+        HStack(spacing: 10) {
+            Mosaico(
+                icono: sonando ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
+                titulo: sonando ? "Detener" : "Sonido",
+                destacado: sonando,
+                animado: sonando
+            ) {
+                audio.alternar(publicacion.sonidoAsociado)
+            }
+            .accessibilityLabel(sonando ? "Detener \(sonido.rawValue)" : "Reproducir \(sonido.rawValue)")
+
+            if publicacion.tieneCoordenadasValidas {
+                Mosaico(icono: "map.fill", titulo: "Ver en mapa") {
+                    withAnimation(.snappy) { estado.detente = .minimo }
                 }
-                onMostrarToast(publicacion.esFavorito ? "Guardado en favoritos" : "Quitado de favoritos")
+                Mosaico(icono: "arrow.triangle.turn.up.right.diamond.fill", titulo: "Cómo llegar") {
+                    abrirEnMapas()
+                }
+            } else {
+                Button {
+                    acciones.compartirCartel(publicacion)
+                } label: {
+                    MosaicoContenido(icono: "photo.artframe", titulo: "Cartel", destacado: false, animado: false)
+                }
+                .buttonStyle(PresionBrutal(radio: 14, distancia: 3))
+            }
+        }
+        .padding(.trailing, 3)
+    }
+
+    // MARK: - Ficha
+
+    private var ficha: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FilaPropiedad(icono: Especies.icono(publicacion.especie), etiqueta: "Mascota") {
+                Text([publicacion.especie, publicacion.edadAproximada].filter { !$0.isEmpty }.joined(separator: " · "))
+            }
+            Divider().overlay(Paleta.tinta.opacity(0.12))
+
+            FilaPropiedad(icono: "mappin.and.ellipse", etiqueta: publicacion.categoria.etiquetaZona) {
+                if publicacion.zona.isEmpty {
+                    Text("Sin especificar").foregroundStyle(Paleta.tintaTenue)
+                } else {
+                    Text(publicacion.zona)
+                }
+            }
+
+            if publicacion.tieneCoordenadasValidas {
+                Divider().overlay(Paleta.tinta.opacity(0.12))
+                FilaPropiedad(icono: "location", etiqueta: "Distancia") {
+                    if let distancia = ubicacion.textoDistancia(latitud: publicacion.latitud, longitud: publicacion.longitud) {
+                        Text(distancia.capitalizedPrimera)
+                    } else {
+                        Text("Activa tu ubicación para verla").foregroundStyle(Paleta.tintaTenue)
+                    }
+                }
+            }
+            Divider().overlay(Paleta.tinta.opacity(0.12))
+
+            FilaPropiedad(icono: "clock", etiqueta: "Publicado") {
+                Text(publicacion.fechaPublicacion.formatted(.relative(presentation: .named)).capitalizedPrimera)
+            }
+            Divider().overlay(Paleta.tinta.opacity(0.12))
+
+            FilaPropiedad(icono: "phone", etiqueta: "Contacto") {
+                Menu {
+                    Button { llamar() } label: { Label("Llamar", systemImage: "phone") }
+                    Button { enviarWhatsApp() } label: { Label("WhatsApp", systemImage: "bubble.left.and.bubble.right") }
+                    Button { enviarMensaje() } label: { Label("Enviar SMS", systemImage: "message") }
+                    Button { acciones.copiarTelefono(publicacion) } label: { Label("Copiar", systemImage: "doc.on.doc") }
+                } label: {
+                    Text(publicacion.telefonoFormateado)
+                        .monospacedDigit()
+                        .underline()
+                }
+                .foregroundStyle(Paleta.tinta)
+            }
+            Divider().overlay(Paleta.tinta.opacity(0.12))
+
+            FilaPropiedad(icono: "checkmark.circle", etiqueta: "Estado") {
+                HStack(spacing: 10) {
+                    Text(publicacion.resuelto ? publicacion.categoria.etiquetaResuelto : publicacion.categoria.etiquetaActivo)
+                    Button(publicacion.resuelto ? "Reabrir" : publicacion.categoria.accionResolver) {
+                        acciones.alternarResuelto(publicacion)
+                    }
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Paleta.tinta)
+                    .underline()
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let mensaje = audio.mensajeEstado {
+                Text(mensaje)
+                    .font(.footnote)
+                    .foregroundStyle(Paleta.tintaSecundaria)
+                    .padding(.bottom, 8)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .caraBrutal(Paleta.hoja, radio: 16)
+    }
+
+    // MARK: - Descripción
+
+    private var descripcion: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Descripción")
+                .font(.tituloSeccion)
+                .foregroundStyle(Paleta.tinta)
+            if publicacion.descripcion.isEmpty {
+                Text("Sin descripción.")
+                    .foregroundStyle(Paleta.tintaTenue)
+            } else {
+                Text(publicacion.descripcion)
+                    .foregroundStyle(Paleta.tinta)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+            }
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Barras
+
+    private var barraContacto: some View {
+        HStack(spacing: 12) {
+            Button {
+                llamar()
+            } label: {
+                Label("Llamar", systemImage: "phone.fill")
+            }
+            .buttonStyle(BotonBrutal())
+
+            Menu {
+                Button { enviarWhatsApp() } label: {
+                    Label("Abrir en WhatsApp", systemImage: "bubble.left.and.bubble.right.fill")
+                }
+                Button { enviarMensaje() } label: {
+                    Label("Enviar SMS", systemImage: "message.fill")
+                }
+            } label: {
+                Label("Mensaje", systemImage: "message.fill")
+            } primaryAction: {
+                enviarMensaje()
+            }
+            .buttonStyle(BotonBrutal(relleno: Paleta.hoja, texto: Paleta.tinta))
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .padding(.trailing, 4)
+        .background(Paleta.papel)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Paleta.tinta).frame(height: 2)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var barraSuperior: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                acciones.alternarFavorito(publicacion)
             } label: {
                 Image(systemName: publicacion.esFavorito ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(publicacion.esFavorito ? accent : PetTheme.primaryText(scheme))
-                    .frame(width: 38, height: 38)
-                    .glassCard(cornerRadius: 19)
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(TactileButtonStyle())
-            
-            ShareLink(item: publicacion.textoParaCompartir) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
-                    .frame(width: 38, height: 38)
-                    .glassCard(cornerRadius: 19)
-            }
-            .buttonStyle(TactileButtonStyle())
-            
-            Button {
-                mostrarEdicion = true
+            .accessibilityLabel(publicacion.esFavorito ? "Quitar de Guardadas" : "Guardar")
+
+            Menu {
+                Button {
+                    editando = true
+                } label: {
+                    Label("Editar", systemImage: "pencil")
+                }
+                Button {
+                    acciones.alternarResuelto(publicacion)
+                } label: {
+                    Label(
+                        publicacion.resuelto ? "Reabrir" : publicacion.categoria.accionResolver,
+                        systemImage: publicacion.resuelto ? "arrow.uturn.backward" : "checkmark.circle"
+                    )
+                }
+                ShareLink(item: publicacion.textoParaCompartir) {
+                    Label("Compartir texto", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    acciones.compartirCartel(publicacion)
+                } label: {
+                    Label("Compartir cartel «\(publicacion.categoria.textoSello)»", systemImage: "photo.artframe")
+                }
+                Button {
+                    acciones.copiarTelefono(publicacion)
+                } label: {
+                    Label("Copiar teléfono", systemImage: "doc.on.doc")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    confirmarEliminar = true
+                } label: {
+                    Label("Eliminar", systemImage: "trash")
+                }
             } label: {
-                Text("Editar")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(PetTheme.brandAccent)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .glassCard(cornerRadius: 20)
+                Image(systemName: "ellipsis.circle")
             }
-            .buttonStyle(TactileButtonStyle())
+            .accessibilityLabel("Más opciones")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
-    
-    // MARK: - Hero Fotografía con Zoom y Arrastre Seguro
-    private func heroFotografia(accent: Color) -> some View {
-        ZStack(alignment: .bottom) {
-            if let data = publicacion.fotoData, let uiImage = UIImage(data: data) {
-                Image(uiImage: uiImage)
+
+    // MARK: - Acciones
+
+    private func llamar() {
+        if let url = URL(string: "tel://\(publicacion.telefonoContacto)") {
+            openURL(url)
+        }
+    }
+
+    private func enviarMensaje() {
+        let cuerpo = publicacion.mensajeSMS.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        if let url = URL(string: "sms:\(publicacion.telefonoContacto)&body=\(cuerpo)") {
+            openURL(url)
+        }
+    }
+
+    private func enviarWhatsApp() {
+        if let url = publicacion.urlWhatsApp {
+            openURL(url)
+        }
+    }
+
+    private func abrirEnMapas() {
+        let destino = MKMapItem(placemark: MKPlacemark(coordinate: publicacion.coordenada))
+        destino.name = publicacion.nombreMascota
+        destino.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+    }
+
+    private func eliminar() {
+        // Primero se cierra la pantalla y después se borra. Si se borra mientras
+        // la vista sigue leyendo la publicación, SwiftData puede cerrar la app.
+        audio.detener()
+        let publicacion = self.publicacion
+        let acciones = self.acciones
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            acciones.eliminar(publicacion)
+        }
+    }
+}
+
+// MARK: - Mosaicos de acción rápida
+
+struct MosaicoContenido: View {
+    let icono: String
+    let titulo: String
+    let destacado: Bool
+    let animado: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icono)
+                    .font(.system(size: 17, weight: .bold))
+                    .symbolEffect(.variableColor.iterative, isActive: animado)
+                    .contentTransition(.symbolEffect(.replace))
+                if animado {
+                    Spacer(minLength: 0)
+                    OndasAudio(activo: animado)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            Text(titulo)
+                .font(.footnote.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .foregroundStyle(destacado ? Paleta.tintaFija : Paleta.tinta)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .caraBrutal(destacado ? Paleta.amarillo : Paleta.hoja, radio: 14)
+        .animation(.snappy, value: animado)
+    }
+}
+
+struct Mosaico: View {
+    let icono: String
+    let titulo: String
+    var destacado = false
+    var animado = false
+    var accion: () -> Void
+
+    var body: some View {
+        Button(action: accion) {
+            MosaicoContenido(icono: icono, titulo: titulo, destacado: destacado, animado: animado)
+        }
+        .buttonStyle(PresionBrutal(radio: 14, distancia: 3))
+    }
+}
+
+// MARK: - Visor de foto
+
+struct VisorFoto: View {
+    let imagen: UIImage
+    @Binding var presentado: Bool
+
+    @State private var visible = false
+    @State private var escala: CGFloat = 1
+    @State private var escalaBase: CGFloat = 1
+    @State private var desplazamiento: CGSize = .zero
+    @State private var desplazamientoBase: CGSize = .zero
+    @State private var arrastreCierre: CGFloat = 0
+    @State private var mostrarAyuda = true
+
+    private let escalaMaxima: CGFloat = 4
+
+    private var opacidadFondo: Double {
+        guard visible else { return 0 }
+        return 1 - min(Double(abs(arrastreCierre)) / 500, 0.7)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+                    .opacity(opacidadFondo)
+                    .ignoresSafeArea()
+
+                Image(uiImage: imagen)
                     .resizable()
                     .scaledToFit()
-                    .scaleEffect(escalaZoom)
-                    .offset(desplazamiento)
-                    .frame(maxWidth: .infinity, minHeight: 245, maxHeight: 310)
-                    .background(PetTheme.insetSurface(scheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .onTapGesture(count: 2) {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                            if escalaZoom > 1.05 {
-                                resetearZoom()
-                            } else {
-                                escalaZoom = 2.0
-                                escalaBase = 2.0
-                            }
-                        }
-                    }
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { value in
-                                escalaZoom = min(max(escalaBase * value, 1.0), 3.0)
-                            }
-                            .onEnded { _ in
-                                escalaBase = escalaZoom
-                                if escalaZoom <= 1.05 {
-                                    withAnimation(.spring()) {
-                                        resetearZoom()
-                                    }
-                                }
-                            }
-                    )
-                    // Solo captura DragGesture cuando hay zoom para no bloquear el ScrollView vertical
-                    .simultaneousGesture(
-                        DragGesture()
-                            .onChanged { valor in
-                                guard escalaZoom > 1.05 else { return }
-                                let maxX = 140 * (escalaZoom - 1.0)
-                                let maxY = 120 * (escalaZoom - 1.0)
-                                let x = min(max(desplazamientoAcumulado.width + valor.translation.width, -maxX), maxX)
-                                let y = min(max(desplazamientoAcumulado.height + valor.translation.height, -maxY), maxY)
-                                desplazamiento = CGSize(width: x, height: y)
-                            }
-                            .onEnded { _ in
-                                guard escalaZoom > 1.05 else { return }
-                                desplazamientoAcumulado = desplazamiento
-                            },
-                        including: escalaZoom > 1.05 ? .all : .none
-                    )
-                
-                HStack {
-                    Label(
-                        escalaZoom > 1.05 ? "Zoom \(String(format: "%.1fx", escalaZoom)) • Arrastra" : "Doble toque para zoom",
-                        systemImage: escalaZoom > 1.05 ? "hand.draw.fill" : "plus.magnifyingglass"
-                    )
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .glassCard(cornerRadius: 999)
-                    
-                    Spacer()
-                    
-                    if escalaZoom > 1.05 {
-                        Button("Restablecer") {
-                            withAnimation(.spring()) {
-                                resetearZoom()
-                            }
-                        }
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(accent))
-                    }
-                }
-                .padding(10)
-            } else {
-                ZStack {
-                    LinearGradient(
-                        colors: [accent.opacity(0.22), PetTheme.brandAccent.opacity(0.14)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(accent)
-                        Text("Sin fotografía adjunta")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(PetTheme.secondaryText(scheme))
-                    }
-                }
-                .frame(height: 195)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .scaleEffect(escala)
+                    .offset(x: desplazamiento.width, y: desplazamiento.height + arrastreCierre)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(visible ? 1 : 0.94)
+                    .opacity(visible ? 1 : 0)
             }
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { punto in
+                dobleToque(en: punto, tamano: geo.size)
+            }
+            .gesture(arrastre(tamano: geo.size))
+            .simultaneousGesture(pellizco(tamano: geo.size))
         }
-        .bentoCard(cornerRadius: 26, padding: 8)
-    }
-    
-    private func resetearZoom() {
-        escalaZoom = 1.0
-        escalaBase = 1.0
-        desplazamiento = .zero
-        desplazamientoAcumulado = .zero
-    }
-    
-    // MARK: - Identidad y Estado
-    private func tarjetaIdentidadYEstado(accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(publicacion.categoria.rawValue, systemImage: publicacion.categoria.icono)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(accent))
-                
-                Spacer()
-                
-                Text(publicacion.fechaPublicacion.formatted(date: .abbreviated, time: .shortened))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-            }
-            
-            Text(publicacion.titulo)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-            
-            HStack(spacing: 8) {
-                Text("\(publicacion.nombreMascota) • \(publicacion.especie)")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-                
-                Spacer()
-                
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.76)) {
-                        publicacion.resuelto.toggle()
-                    }
-                    if publicacion.resuelto {
-                        audioManager.reproducirConfirmacion()
-                        onMostrarToast("Marcado como \(publicacion.categoria.etiquetaResuelto.lowercased())")
-                    } else {
-                        onMostrarToast("Ficha reabierta")
-                    }
-                } label: {
-                    Label(
-                        publicacion.resuelto ? publicacion.categoria.etiquetaResuelto : "Marcar \(publicacion.categoria.etiquetaResuelto.lowercased())",
-                        systemImage: publicacion.resuelto ? "checkmark.seal.fill" : "checkmark.circle"
-                    )
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(publicacion.resuelto ? .white : PetTheme.success)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        Capsule().fill(publicacion.resuelto ? PetTheme.success : PetTheme.success.opacity(0.15))
-                    )
-                }
-                .buttonStyle(TactileButtonStyle())
-            }
-        }
-        .bentoCard(cornerRadius: 22, padding: 16)
-    }
-    
-    // MARK: - Fila Bento: Audio Interactivo + Ficha Rápida
-    private func tarjetaAudioInteractivo(accent: Color) -> some View {
-        let sonandoEste = audioManager.estaReproduciendo && audioManager.sonidoActivo == publicacion.sonidoAsociado
-        
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                ZStack {
-                    Circle()
-                        .fill(sonandoEste ? PetTheme.brandAccent : PetTheme.brandAccent.opacity(0.16))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: sonandoEste ? "waveform" : "speaker.wave.3.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(sonandoEste ? .white : PetTheme.brandAccent)
-                }
-                Spacer()
-                Text(sonandoEste ? "SONANDO" : "AUDIO")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .foregroundStyle(sonandoEste ? PetTheme.brandAccent : PetTheme.secondaryText(scheme))
-            }
-            
-            Text(publicacion.sonidoAsociado.capitalized)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-            
+        .overlay(alignment: .topTrailing) {
             Button {
-                if sonandoEste {
-                    audioManager.detener()
-                } else {
-                    audioManager.reproducirSonido(nombre: publicacion.sonidoAsociado)
-                }
+                cerrar()
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: sonandoEste ? "stop.fill" : "play.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text(sonandoEste ? "Detener" : "Reproducir")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(PetTheme.brandAccent)
-                )
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(.white.opacity(0.16), in: Circle())
             }
-            .buttonStyle(TactileButtonStyle())
-            
-            if let estadoAudio = audioManager.mensajeEstado, !estadoAudio.isEmpty {
-                Text(estadoAudio)
-                    .font(.system(size: 10))
-                    .foregroundStyle(PetTheme.warning)
-                    .lineLimit(2)
+            .padding(16)
+            .opacity(visible ? 1 : 0)
+            .accessibilityLabel("Cerrar foto")
+        }
+        .overlay(alignment: .bottom) {
+            if mostrarAyuda && escala == 1 {
+                Text("Toca dos veces para acercar. Desliza hacia abajo para cerrar.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .bentoCard(cornerRadius: 22, padding: 14)
-    }
-    
-    private func tarjetaFichaRapida(accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("FICHA RÁPIDA")
-                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                .foregroundStyle(PetTheme.secondaryText(scheme))
-            
-            datoFila(icono: "pawprint.fill", titulo: "Especie", valor: publicacion.especie, color: accent)
-            datoFila(
-                icono: "calendar",
-                titulo: "Edad",
-                valor: publicacion.edadAproximada.isEmpty ? "No especificada" : publicacion.edadAproximada,
-                color: PetTheme.brandAccent
-            )
-            datoFila(
-                icono: "mappin.circle.fill",
-                titulo: "Zona",
-                valor: publicacion.zona.isEmpty ? "Sin zona" : publicacion.zona,
-                color: PetTheme.success
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .bentoCard(cornerRadius: 22, padding: 14)
-    }
-    
-    private func datoFila(icono: String, titulo: String, valor: String, color: Color) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icono)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(color)
-                .frame(width: 16)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(titulo)
-                    .font(.system(size: 10))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-                Text(valor)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
-                    .lineLimit(1)
+        .statusBarHidden()
+        .presentationBackground(.clear)
+        .sensoryFeedback(.impact(weight: .light), trigger: escala > 1)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.22)) { visible = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                withAnimation(.easeOut(duration: 0.4)) { mostrarAyuda = false }
             }
         }
     }
-    
-    // MARK: - Descripción
-    private var tarjetaDescripcion: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Detalles")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-            
-            Text(publicacion.descripcion.isEmpty ? "Sin descripción adicional." : publicacion.descripcion)
-                .font(.system(size: 14))
-                .foregroundStyle(publicacion.descripcion.isEmpty ? PetTheme.secondaryText(scheme) : PetTheme.primaryText(scheme))
-                .lineSpacing(3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .bentoCard(cornerRadius: 22, padding: 16)
+
+    private func tamanoAjustado(en contenedor: CGSize) -> CGSize {
+        guard imagen.size.width > 0, imagen.size.height > 0 else { return contenedor }
+        let proporcion = min(contenedor.width / imagen.size.width, contenedor.height / imagen.size.height)
+        return CGSize(width: imagen.size.width * proporcion, height: imagen.size.height * proporcion)
     }
-    
-    // MARK: - Ubicación y Mini-Mapa
-    private func tarjetaUbicacionYMapa(accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(
-                    locationManager.distanciaTexto(haciaLatitud: publicacion.latitud, longitud: publicacion.longitud),
-                    systemImage: "location.circle.fill"
-                )
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-                
-                Spacer()
-                
-                if publicacion.tieneCoordenadasValidas {
-                    Button {
-                        abrirEnMapas()
-                    } label: {
-                        Label("Cómo llegar", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(PetTheme.brandAccent)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(PetTheme.brandAccent.opacity(0.14)))
-                    }
-                    .buttonStyle(TactileButtonStyle())
-                }
-            }
-            
-            if publicacion.tieneCoordenadasValidas {
-                let coord = CLLocationCoordinate2D(latitude: publicacion.latitud, longitude: publicacion.longitud)
-                Map(initialPosition: .region(MKCoordinateRegion(center: coord, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)))) {
-                    Annotation(publicacion.nombreMascota, coordinate: coord) {
-                        ZStack {
-                            Circle()
-                                .fill(accent)
-                                .frame(width: 30, height: 30)
-                                .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                            Image(systemName: publicacion.categoria.icono)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-                .frame(height: 140)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                
-                Text(String(format: "Coordenadas: %.5f, %.5f", publicacion.latitud, publicacion.longitud))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
+
+    private func limitar(_ valor: CGSize, escala: CGFloat, contenedor: CGSize) -> CGSize {
+        let ajustado = tamanoAjustado(en: contenedor)
+        let maxX = max(0, (ajustado.width * escala - contenedor.width) / 2)
+        let maxY = max(0, (ajustado.height * escala - contenedor.height) / 2)
+        return CGSize(
+            width: min(max(valor.width, -maxX), maxX),
+            height: min(max(valor.height, -maxY), maxY)
+        )
+    }
+
+    private func dobleToque(en punto: CGPoint, tamano: CGSize) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            if escala > 1.05 {
+                escala = 1
+                desplazamiento = .zero
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "mappin.slash")
-                        .font(.system(size: 16))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                    Text("Esta publicación no tiene coordenadas GPS guardadas.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .neumorphicInset(cornerRadius: 14)
+                // Acerca hacia el punto tocado, no al centro.
+                let nueva: CGFloat = 2.5
+                let centro = CGPoint(x: tamano.width / 2, y: tamano.height / 2)
+                let propuesto = CGSize(
+                    width: (centro.x - punto.x) * (nueva - 1),
+                    height: (centro.y - punto.y) * (nueva - 1)
+                )
+                escala = nueva
+                desplazamiento = limitar(propuesto, escala: nueva, contenedor: tamano)
             }
+            escalaBase = escala
+            desplazamientoBase = desplazamiento
         }
-        .bentoCard(cornerRadius: 22, padding: 16)
     }
-    
-    // MARK: - Contacto Rápido (Llamar, SMS, Copiar)
-    private func tarjetaContactoRapido(accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Contacto directo")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                    Text(publicacion.telefonoFormateado)
-                        .font(.system(size: 19, weight: .heavy, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                }
-                Spacer()
+
+    private func pellizco(tamano: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { valor in
+                escala = min(max(escalaBase * valor.magnification, 1), escalaMaxima)
+                desplazamiento = limitar(desplazamiento, escala: escala, contenedor: tamano)
             }
-            
-            HStack(spacing: 10) {
-                Button {
-                    if let url = URL(string: "tel://\(publicacion.telefonoContacto)") {
-                        openURL(url)
+            .onEnded { _ in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    if escala < 1.05 {
+                        escala = 1
+                        desplazamiento = .zero
                     }
-                } label: {
-                    Label("Llamar", systemImage: "phone.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(PetTheme.success))
+                    escalaBase = escala
+                    desplazamientoBase = desplazamiento
                 }
-                .buttonStyle(TactileButtonStyle())
-                
-                Button {
-                    if let url = URL(string: "sms:\(publicacion.telefonoContacto)") {
-                        openURL(url)
-                    }
-                } label: {
-                    Label("Mensaje", systemImage: "message.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(accent))
-                }
-                .buttonStyle(TactileButtonStyle())
-                
-                Button {
-                    UIPasteboard.general.string = publicacion.telefonoContacto
-                    onMostrarToast("Teléfono copiado")
-                } label: {
-                    Image(systemName: "doc.on.doc.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                        .frame(width: 44, height: 42)
-                        .neumorphicInset(cornerRadius: 14)
-                }
-                .buttonStyle(TactileButtonStyle())
-                .accessibilityLabel("Copiar teléfono")
             }
-        }
-        .bentoCard(cornerRadius: 22, padding: 16)
     }
-    
-    private var botonEliminarSeguro: some View {
-        Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                mostrarConfirmacionEliminar = true
+
+    private func arrastre(tamano: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { valor in
+                if escala > 1.05 {
+                    let propuesto = CGSize(
+                        width: desplazamientoBase.width + valor.translation.width,
+                        height: desplazamientoBase.height + valor.translation.height
+                    )
+                    desplazamiento = limitar(propuesto, escala: escala, contenedor: tamano)
+                } else {
+                    arrastreCierre = valor.translation.height
+                }
             }
-        } label: {
-            Label("Eliminar publicación", systemImage: "trash")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(PetTheme.danger)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .bentoCard(cornerRadius: 18, padding: 0)
-        }
-        .buttonStyle(TactileButtonStyle())
+            .onEnded { valor in
+                if escala > 1.05 {
+                    desplazamientoBase = desplazamiento
+                } else if abs(valor.translation.height) > 120 || abs(valor.predictedEndTranslation.height) > 320 {
+                    cerrar()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { arrastreCierre = 0 }
+                }
+            }
     }
-    
-    private func abrirEnMapas() {
-        let query = "http://maps.apple.com/?ll=\(publicacion.latitud),\(publicacion.longitud)&q=\(publicacion.nombreMascota.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Mascota")"
-        if let url = URL(string: query) {
-            openURL(url)
+
+    private func cerrar() {
+        withAnimation(.easeIn(duration: 0.18)) {
+            visible = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            var transaccion = Transaction()
+            transaccion.disablesAnimations = true
+            withTransaction(transaccion) { presentado = false }
         }
     }
 }

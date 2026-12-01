@@ -4,7 +4,8 @@ import Combine
 
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    
+    private let geocoder = CLGeocoder()
+
     @Published var ultimaUbicacion: CLLocationCoordinate2D?
     @Published var ultimaActualizacionGPS: UUID = UUID()
     @Published var ultimaZonaDetectada: String?
@@ -15,14 +16,18 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     var permisoDenegado: Bool {
         estadoAutorizacion == .denied || estadoAutorizacion == .restricted
     }
-    
+
+    var permisoPendiente: Bool {
+        estadoAutorizacion == .notDetermined
+    }
+
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         estadoAutorizacion = manager.authorizationStatus
     }
-    
+
     func solicitarUbicacion() {
         let estado = manager.authorizationStatus
         estadoAutorizacion = estado
@@ -36,75 +41,97 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             manager.requestLocation()
         case .denied, .restricted:
             estaBuscandoUbicacion = false
-            mensajeError = "Permiso de ubicación denegado. Actívalo en Ajustes."
+            mensajeError = "La ubicación está desactivada para ComunidadPet."
         @unknown default:
             estaBuscandoUbicacion = false
-            mensajeError = "El estado del permiso de ubicación no es válido."
         }
     }
-    
-    // Calcula la distancia legible entre tu posición actual y la publicación
-    func distanciaTexto(haciaLatitud lat: Double, longitud lon: Double) -> String {
-        guard abs(lat) >= 0.0001 || abs(lon) >= 0.0001 else {
-            return "Sin ubicacion GPS"
-        }
-        guard let actual = ultimaUbicacion else {
-            return "Ubicacion guardada"
-        }
-        
-        let puntoActual = CLLocation(latitude: actual.latitude, longitude: actual.longitude)
-        let puntoDestino = CLLocation(latitude: lat, longitude: lon)
-        let metros = puntoActual.distance(from: puntoDestino)
-        
-        if metros < 1000 {
-            return String(format: "A %.0f m de ti", locale: Locale(identifier: "en_US_POSIX"), metros)
-        } else {
-            return String(format: "A %.1f km de ti", locale: Locale(identifier: "en_US_POSIX"), metros / 1000.0)
-        }
+
+    func distancia(hastaLatitud lat: Double, longitud lon: Double) -> CLLocationDistance? {
+        guard abs(lat) > 0.0001 || abs(lon) > 0.0001, let actual = ultimaUbicacion else { return nil }
+        let origen = CLLocation(latitude: actual.latitude, longitude: actual.longitude)
+        return origen.distance(from: CLLocation(latitude: lat, longitude: lon))
     }
-    
-    // MARK: - Delegados de CLLocationManager
+
+    /// "a 350 m", "a 1.2 km" o nil si no hay datos suficientes para calcularla.
+    func textoDistancia(latitud lat: Double, longitud lon: Double) -> String? {
+        guard let metros = distancia(hastaLatitud: lat, longitud: lon) else { return nil }
+        if metros < 60 { return "Muy cerca de ti" }
+        let medida = Measurement(value: metros, unit: UnitLength.meters)
+        let texto = medida.formatted(
+            .measurement(width: .abbreviated, usage: .road, numberFormatStyle: .number.precision(.fractionLength(0...1)))
+        )
+        return "a \(texto)"
+    }
+
+    // MARK: - CLLocationManagerDelegate
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let estado = manager.authorizationStatus
         DispatchQueue.main.async {
             self.estadoAutorizacion = estado
-            if estado == .authorizedWhenInUse || estado == .authorizedAlways {
+            switch estado {
+            case .authorizedWhenInUse, .authorizedAlways:
                 self.estaBuscandoUbicacion = true
                 self.mensajeError = nil
                 manager.requestLocation()
-            } else if estado == .denied || estado == .restricted {
+            case .denied, .restricted:
                 self.estaBuscandoUbicacion = false
-                self.mensajeError = "Permiso de ubicación denegado. Actívalo en Ajustes."
+                self.mensajeError = "La ubicación está desactivada para ComunidadPet."
+            default:
+                break
             }
         }
     }
-    
+
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let ubicacion = locations.last {
+        guard let ubicacion = locations.last else { return }
+        DispatchQueue.main.async {
+            self.ultimaUbicacion = ubicacion.coordinate
+            self.ultimaActualizacionGPS = UUID()
+            self.estaBuscandoUbicacion = false
+            self.mensajeError = nil
+        }
+
+        geocoder.cancelGeocode()
+        geocoder.reverseGeocodeLocation(ubicacion) { [weak self] lugares, _ in
+            let zona = Self.formatearZona(lugares?.first)
             DispatchQueue.main.async {
-                self.ultimaUbicacion = ubicacion.coordinate
-                self.ultimaActualizacionGPS = UUID()
-                self.estaBuscandoUbicacion = false
-                self.mensajeError = nil
-            }
-            CLGeocoder().reverseGeocodeLocation(ubicacion) { lugares, _ in
-                let zona = lugares?.first.flatMap { lugar -> String? in
-                    let partes = [lugar.subLocality, lugar.locality]
-                        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                    return partes.isEmpty ? nil : partes.joined(separator: ", ")
-                }
-                DispatchQueue.main.async {
-                    self.ultimaZonaDetectada = zona
-                }
+                if let zona { self?.ultimaZonaDetectada = zona }
             }
         }
     }
-    
+
+    func geocodificar(coordenada: CLLocationCoordinate2D, alTerminar: @escaping (String?) -> Void) {
+        let loc = CLLocation(latitude: coordenada.latitude, longitude: coordenada.longitude)
+        CLGeocoder().reverseGeocodeLocation(loc) { lugares, _ in
+            let zona = Self.formatearZona(lugares?.first)
+            DispatchQueue.main.async {
+                alTerminar(zona)
+            }
+        }
+    }
+
+    private static func formatearZona(_ lugar: CLPlacemark?) -> String? {
+        guard let lugar else { return nil }
+        let partes = [lugar.subLocality, lugar.locality]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !partes.isEmpty { return partes.joined(separator: ", ") }
+        let respaldo = [lugar.thoroughfare, lugar.administrativeArea]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return respaldo.isEmpty ? nil : respaldo.joined(separator: ", ")
+    }
+
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         DispatchQueue.main.async {
             self.estaBuscandoUbicacion = false
-            self.mensajeError = "No se pudo obtener la ubicación GPS. Inténtalo de nuevo."
+            if (error as? CLError)?.code == .denied {
+                self.mensajeError = "La ubicación está desactivada para ComunidadPet."
+            } else {
+                self.mensajeError = "No pudimos obtener tu ubicación. Inténtalo de nuevo en un lugar abierto."
+            }
         }
     }
 }

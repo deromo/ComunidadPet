@@ -1,743 +1,548 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
+/// Contenido del panel deslizable: encabezado, búsqueda, categorías y la lista.
+/// El detalle se abre dentro del mismo panel, como en Encontrar.
 struct MuroPrincipalView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var scheme
-    
+    @Environment(\.modelContext) private var contexto
+    @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var estado: EstadoApp
+    @EnvironmentObject private var ubicacion: LocationManager
+    @EnvironmentObject private var avisos: CentroAvisos
+
     @Query(sort: \PublicacionMascota.fechaPublicacion, order: .reverse)
     private var publicaciones: [PublicacionMascota]
-    
-    @ObservedObject var locationManager: LocationManager
-    @ObservedObject var audioManager: AudioManager
-    
-    var onAbrirFormulario: () -> Void
-    var onAbrirMapa: () -> Void
-    var onMostrarToast: (String) -> Void
-    
-    @State private var categoriaSeleccionada: CategoriaPublicacion = .extraviado
-    @State private var filtroEstado: String = "Todos"
-    @State private var textoBusqueda: String = ""
-    @State private var publicacionAEliminar: PublicacionMascota? = nil
-    
-    private let opcionesEstado = ["Todos", "Activos", "Guardados", "Resueltos"]
-    
-    private var conteosPorCategoria: [CategoriaPublicacion: Int] {
-        Dictionary(
-            uniqueKeysWithValues: CategoriaPublicacion.allCases.map { cat in
-                (cat, publicaciones.filter { $0.categoria == cat }.count)
-            }
-        )
-    }
-    
-    private var publicacionesCategoria: [PublicacionMascota] {
-        publicaciones.filter { $0.categoria == categoriaSeleccionada }
-    }
-    
-    private var publicacionesFiltradas: [PublicacionMascota] {
-        let query = textoBusqueda.trimmingCharacters(in: .whitespacesAndNewlines)
-        return publicacionesCategoria.filter { item in
-            let coincideEstado: Bool
-            switch filtroEstado {
-            case "Activos":
-                coincideEstado = !item.resuelto
-            case "Guardados":
-                coincideEstado = item.esFavorito
-            case "Resueltos":
-                coincideEstado = item.resuelto
-            default:
-                coincideEstado = true
-            }
-            
-            let coincideTexto = query.isEmpty ||
-                item.titulo.localizedCaseInsensitiveContains(query) ||
-                item.nombreMascota.localizedCaseInsensitiveContains(query) ||
-                item.especie.localizedCaseInsensitiveContains(query) ||
-                item.zona.localizedCaseInsensitiveContains(query) ||
-                item.descripcion.localizedCaseInsensitiveContains(query)
-            
-            return coincideEstado && coincideTexto
-        }
-    }
-    
-    private var totalConGPS: Int {
-        publicaciones.filter { $0.tieneCoordenadasValidas }.count
-    }
-    
-    var body: some View {
-        ZStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    headerSuperior
-                    
-                    if let errorGPS = locationManager.mensajeError, !errorGPS.isEmpty {
-                        avisoGPSBanner(errorGPS)
-                    }
-                    
-                    bentoPulseGrid
-                    
-                    barraBusquedaNeumorfica
-                    
-                    CategoryBentoPicker(
-                        selection: $categoriaSeleccionada,
-                        counts: conteosPorCategoria
-                    )
-                    
-                    TactileChipSelector(
-                        options: opcionesEstado,
-                        selection: $filtroEstado,
-                        accent: PetTheme.accent(for: categoriaSeleccionada),
-                        iconForOption: { iconoParaEstado($0) }
-                    )
-                    
-                    contenidoFeed
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 108)
-            }
-            
-            if let item = publicacionAEliminar {
-                GlassConfirmationDialog(
-                    titulo: "¿Eliminar publicación?",
-                    mensaje: "Se borrará la ficha de \(item.nombreMascota) de forma permanente.",
-                    tituloConfirmar: "Eliminar",
-                    onCancelar: {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            publicacionAEliminar = nil
-                        }
-                    },
-                    onConfirmar: {
-                        eliminarPublicacion(item)
-                    }
-                )
-                .zIndex(40)
-            }
-        }
-    }
-    
-    // MARK: - Cabecera Custom (sin NavigationBar nativa)
-    private var headerSuperior: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ComunidadPet")
-                    .font(.system(size: 29, weight: .heavy, design: .rounded))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
-                
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(locationManager.ultimaUbicacion != nil ? PetTheme.success : PetTheme.warning)
-                        .frame(width: 7, height: 7)
-                    Text(locationManager.ultimaZonaDetectada ?? "Red vecinal de mascotas")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                        .lineLimit(1)
-                }
-            }
-            
-            Spacer()
-            
-            Button {
-                locationManager.solicitarUbicacion()
-                onMostrarToast("Actualizando ubicación GPS...")
-            } label: {
-                HStack(spacing: 6) {
-                    if locationManager.estaBuscandoUbicacion {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: locationManager.ultimaUbicacion != nil ? "location.fill" : "location.slash")
-                            .font(.system(size: 14, weight: .bold))
-                    }
-                    Text(locationManager.ultimaUbicacion != nil ? "GPS" : "Activar")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                }
-                .foregroundStyle(locationManager.permisoDenegado ? PetTheme.warning : PetTheme.brandAccent)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .bentoCard(cornerRadius: 16, padding: 0)
-            }
-            .buttonStyle(TactileButtonStyle())
-            .accessibilityLabel("Actualizar ubicación GPS")
-        }
-    }
-    
-    private func avisoGPSBanner(_ mensaje: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "location.slash.circle.fill")
-                .font(.system(size: 18))
-                .foregroundStyle(PetTheme.warning)
-            Text(mensaje)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-                .lineLimit(2)
-            Spacer()
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .glassCard(cornerRadius: 16)
-    }
-    
-    // MARK: - Bento Pulse Grid Superior
-    private var bentoPulseGrid: some View {
-        let activos = publicacionesCategoria.filter { !$0.resuelto }.count
-        let resueltos = publicacionesCategoria.filter { $0.resuelto }.count
-        let accent = PetTheme.accent(for: categoriaSeleccionada)
-        
-        return HStack(spacing: 12) {
-            // Celda Bento Izquierda: Pulso de la categoría activa
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: categoriaSeleccionada.icono)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(accent)
-                    Text(categoriaSeleccionada.rawValue)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                }
-                
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(activos)")
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(PetTheme.primaryText(scheme))
-                        Text("Activos")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(PetTheme.secondaryText(scheme))
-                    }
-                    
-                    Rectangle()
-                        .fill(PetTheme.secondaryText(scheme).opacity(0.2))
-                        .frame(width: 1, height: 28)
-                    
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(resueltos)")
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundStyle(PetTheme.success)
-                        Text(categoriaSeleccionada.etiquetaResuelto + "s")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(PetTheme.secondaryText(scheme))
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .bentoCard(cornerRadius: 22, padding: 14, tint: accent)
-            
-            // Celda Bento Derecha: Acceso directo al Mapa Vecinal
-            Button {
-                onAbrirMapa()
-            } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        ZStack {
-                            Circle()
-                                .fill(PetTheme.brandAccent.opacity(0.16))
-                                .frame(width: 30, height: 30)
-                            Image(systemName: "map.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(PetTheme.brandAccent)
-                        }
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(PetTheme.secondaryText(scheme))
-                    }
-                    
-                    Text("\(totalConGPS) en mapa")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                    
-                    Text("Ver cerca de ti")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                }
-                .frame(width: 128, alignment: .leading)
-                .bentoCard(cornerRadius: 22, padding: 14)
-            }
-            .buttonStyle(TactileButtonStyle())
-        }
-    }
-    
-    // MARK: - Barra de Búsqueda Neumórfica Hundida
-    private var barraBusquedaNeumorfica: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(PetTheme.secondaryText(scheme))
-            
-            TextField("Buscar mascota, especie o zona...", text: $textoBusqueda)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            
-            if !textoBusqueda.isEmpty {
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        textoBusqueda = ""
-                    }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(PetTheme.secondaryText(scheme))
-                }
-                .buttonStyle(TactileButtonStyle())
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .neumorphicInset(cornerRadius: 16)
-    }
-    
-    // MARK: - Feed Bento (Destacada + Cuadrícula 2 Columnas)
-    @ViewBuilder
-    private var contenidoFeed: some View {
-        if publicaciones.isEmpty {
-            estadoVacioGlobal
-        } else if publicacionesFiltradas.isEmpty {
-            estadoVacioFiltro
-        } else {
-            let destacada = publicacionesFiltradas[0]
-            let resto = Array(publicacionesFiltradas.dropFirst())
-            
-            VStack(spacing: 14) {
-                NavigationLink(value: destacada) {
-                    BentoHeroCard(
-                        publicacion: destacada,
-                        distancia: locationManager.distanciaTexto(haciaLatitud: destacada.latitud, longitud: destacada.longitud),
-                        onToggleFavorito: { alternarFavorito(destacada) },
-                        onToggleResuelto: { alternarResuelto(destacada) },
-                        onSolicitarEliminar: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                publicacionAEliminar = destacada
-                            }
-                        }
-                    )
-                }
-                .buttonStyle(TactileButtonStyle(scale: 0.985))
-                
-                if !resto.isEmpty {
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(), spacing: 12),
-                            GridItem(.flexible(), spacing: 12)
-                        ],
-                        spacing: 12
-                    ) {
-                        ForEach(resto) { item in
-                            NavigationLink(value: item) {
-                                BentoCompactCard(
-                                    publicacion: item,
-                                    distancia: locationManager.distanciaTexto(haciaLatitud: item.latitud, longitud: item.longitud),
-                                    onToggleFavorito: { alternarFavorito(item) },
-                                    onToggleResuelto: { alternarResuelto(item) },
-                                    onSolicitarEliminar: {
-                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                            publicacionAEliminar = item
-                                        }
-                                    }
-                                )
-                            }
-                            .buttonStyle(TactileButtonStyle(scale: 0.97))
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    private var estadoVacioGlobal: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(PetTheme.brandAccent.opacity(0.14))
-                    .frame(width: 66, height: 66)
-                Image(systemName: "pawprint.fill")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundStyle(PetTheme.brandAccent)
-            }
-            
-            VStack(spacing: 6) {
-                Text("Tu comunidad aún está tranquila")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
-                    .multilineTextAlignment(.center)
-                Text("Publica una mascota extraviada, en adopción o un paseo, o carga datos de ejemplo para probar la experiencia.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-                    .multilineTextAlignment(.center)
-            }
-            
-            VStack(spacing: 10) {
-                Button {
-                    onAbrirFormulario()
-                } label: {
-                    Label("Crear primera publicación", systemImage: "plus.circle.fill")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(PetTheme.brandAccent))
-                }
-                .buttonStyle(TactileButtonStyle())
-                
-                Button {
-                    cargarEjemplosDemo()
-                } label: {
-                    Label("Cargar mascotas de ejemplo", systemImage: "sparkles")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .neumorphicInset(cornerRadius: 16)
-                }
-                .buttonStyle(TactileButtonStyle())
-            }
-        }
-        .bentoCard(cornerRadius: 26, padding: 22)
-        .padding(.top, 6)
-    }
-    
-    private var estadoVacioFiltro: some View {
-        let accent = PetTheme.accent(for: categoriaSeleccionada)
-        return VStack(spacing: 12) {
-            Image(systemName: textoBusqueda.isEmpty ? categoriaSeleccionada.icono : "magnifyingglass")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(accent)
-            
-            Text(textoBusqueda.isEmpty
-                 ? "Sin publicaciones en \(categoriaSeleccionada.rawValue) (\(filtroEstado))"
-                 : "Sin coincidencias para \"\(textoBusqueda)\"")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundStyle(PetTheme.primaryText(scheme))
-                .multilineTextAlignment(.center)
-            
-            Text("Prueba cambiando el filtro de estado, limpiando la búsqueda o creando un nuevo registro.")
-                .font(.system(size: 13))
-                .foregroundStyle(PetTheme.secondaryText(scheme))
-                .multilineTextAlignment(.center)
-            
-            HStack(spacing: 10) {
-                if !textoBusqueda.isEmpty || filtroEstado != "Todos" {
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                            textoBusqueda = ""
-                            filtroEstado = "Todos"
-                        }
-                    } label: {
-                        Text("Limpiar filtros")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(PetTheme.primaryText(scheme))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .neumorphicInset(cornerRadius: 14)
-                    }
-                    .buttonStyle(TactileButtonStyle())
-                }
-                
-                Button {
-                    onAbrirFormulario()
-                } label: {
-                    Text("Nueva ficha")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(accent))
-                }
-                .buttonStyle(TactileButtonStyle())
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .bentoCard(cornerRadius: 24, padding: 20)
-        .padding(.top, 6)
-    }
-    
-    // MARK: - Acciones
-    private func iconoParaEstado(_ estado: String) -> String {
-        switch estado {
-        case "Activos": return "bolt.fill"
-        case "Guardados": return "bookmark.fill"
-        case "Resueltos": return "checkmark.seal.fill"
-        default: return "square.grid.2x2.fill"
-        }
-    }
-    
-    private func alternarFavorito(_ item: PublicacionMascota) {
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-            item.esFavorito.toggle()
-        }
-        onMostrarToast(item.esFavorito ? "Guardado en favoritos" : "Quitado de favoritos")
-    }
-    
-    private func alternarResuelto(_ item: PublicacionMascota) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-            item.resuelto.toggle()
-        }
-        if item.resuelto {
-            audioManager.reproducirConfirmacion()
-            onMostrarToast("Marcado como \(item.categoria.etiquetaResuelto.lowercased())")
-        } else {
-            onMostrarToast("Publicación reabierta")
-        }
-    }
-    
-    private func eliminarPublicacion(_ item: PublicacionMascota) {
-        withAnimation(.easeOut(duration: 0.25)) {
-            modelContext.delete(item)
-            publicacionAEliminar = nil
-        }
-        onMostrarToast("Publicación eliminada")
-    }
-    
-    private func cargarEjemplosDemo() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            for ejemplo in PublicacionMascota.ejemplosDemo() {
-                modelContext.insert(ejemplo)
-            }
-        }
-        audioManager.reproducirConfirmacion()
-        onMostrarToast("4 mascotas de ejemplo agregadas")
-    }
-}
 
-// MARK: - Tarjeta Hero Destacada (Ancho Completo)
-struct BentoHeroCard: View {
-    @Environment(\.colorScheme) private var scheme
-    let publicacion: PublicacionMascota
-    let distancia: String
-    var onToggleFavorito: () -> Void
-    var onToggleResuelto: () -> Void
-    var onSolicitarEliminar: () -> Void
-    
+    @State private var busqueda = ""
+    @FocusState private var buscando: Bool
+
+    private var acciones: AccionesPublicacion {
+        AccionesPublicacion(contexto: contexto, avisos: avisos)
+    }
+
+    private var hayBusqueda: Bool {
+        !busqueda.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var conteos: [CategoriaPublicacion: Int] {
+        Dictionary(grouping: publicaciones.filter { estado.filtro.incluye($0) }, by: \.categoria).mapValues(\.count)
+    }
+
+    private var visibles: [PublicacionMascota] {
+        ordenar(publicaciones.filter { estado.incluye($0) })
+    }
+
+    // La búsqueda ignora categoría y filtro: quien busca "Max" no tiene por qué
+    // saber en qué categoría quedó.
+    private var resultados: [PublicacionMascota] {
+        let texto = busqueda.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtradas = publicaciones.filter { p in
+            [p.titulo, p.nombreMascota, p.especie, p.zona, p.descripcion]
+                .contains { $0.localizedStandardContains(texto) }
+        }
+        return ordenar(filtradas)
+    }
+
+    private func ordenar(_ lista: [PublicacionMascota]) -> [PublicacionMascota] {
+        guard estado.orden == .cercanas, ubicacion.ultimaUbicacion != nil else { return lista }
+        return lista.sorted { a, b in
+            let da = ubicacion.distancia(hastaLatitud: a.latitud, longitud: a.longitud) ?? .greatestFiniteMagnitude
+            let db = ubicacion.distancia(hastaLatitud: b.latitud, longitud: b.longitud) ?? .greatestFiniteMagnitude
+            if abs(da - db) < 1 { return a.fechaPublicacion > b.fechaPublicacion }
+            return da < db
+        }
+    }
+
     var body: some View {
-        let accent = PetTheme.accent(for: publicacion.categoria)
-        
+        NavigationStack(path: $estado.ruta) {
+            VStack(spacing: 0) {
+                encabezado
+                lista
+            }
+            .background(Paleta.papel)
+            .navigationTitle("Cerca de ti")
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PublicacionMascota.self) { publicacion in
+                DetallePublicacionView(publicacion: publicacion)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let aviso = avisos.actual {
+                VistaAviso(aviso: aviso) {
+                    aviso.alTocar?()
+                    avisos.cerrar()
+                }
+                .padding(.horizontal, 20)
+                // En el detalle hay una barra de contacto abajo; el aviso va encima.
+                .padding(.bottom, estado.ruta.isEmpty ? 16 : 96)
+                .gesture(
+                    DragGesture(minimumDistance: 12)
+                        .onEnded { valor in
+                            if valor.translation.height > 20 { avisos.cerrar() }
+                        }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .id(aviso.id)
+            }
+        }
+        .sheet(isPresented: $estado.mostrarNuevaPublicacion) {
+            FormularioPublicacionView(categoriaInicial: estado.categoria ?? .extraviado)
+        }
+        .onChange(of: buscando) { _, activo in
+            if activo { withAnimation(.snappy) { estado.detente = .large } }
+        }
+    }
+
+    // MARK: - Encabezado
+
+    private var encabezado: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack(alignment: .top) {
-                mediaBlock(accent: accent)
-                    .frame(height: 184)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                
-                HStack {
-                    HStack(spacing: 5) {
-                        Image(systemName: publicacion.categoria.icono)
-                            .font(.system(size: 11, weight: .bold))
-                        Text(publicacion.categoria.rawValue)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(accent.opacity(0.92)))
-                    
-                    Spacer()
-                    
-                    Button {
-                        onToggleFavorito()
-                    } label: {
-                        Image(systemName: publicacion.esFavorito ? "bookmark.fill" : "bookmark")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(publicacion.esFavorito ? accent : PetTheme.primaryText(scheme))
-                            .frame(width: 34, height: 34)
-                            .glassCard(cornerRadius: 17)
-                    }
-                    .buttonStyle(TactileButtonStyle())
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cerca de ti")
+                        .font(.tituloPanel)
+                        .foregroundStyle(Paleta.tinta)
+                    lineaUbicacion
                 }
-                .padding(10)
+                Spacer(minLength: 8)
+                menuFiltro
+                BotonCircular(icono: "plus", destacado: true, etiqueta: "Nueva publicación") {
+                    estado.mostrarNuevaPublicacion = true
+                }
             }
-            
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 8) {
-                    Text(publicacion.titulo)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
-                        .lineLimit(1)
-                    
-                    Spacer()
-                    
-                    if publicacion.resuelto {
-                        Text(publicacion.categoria.etiquetaResuelto.uppercased())
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .foregroundStyle(PetTheme.success)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(PetTheme.success.opacity(0.16)))
-                    }
-                }
-                
-                Text("\(publicacion.nombreMascota) • \(publicacion.especie)\(publicacion.zona.isEmpty ? "" : " • \(publicacion.zona)")")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-                    .lineLimit(1)
-                
-                HStack(spacing: 8) {
-                    Label(distancia, systemImage: "mappin.and.ellipse")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(PetTheme.brandAccent)
-                    
-                    Spacer()
-                    
-                    Button {
-                        onToggleResuelto()
-                    } label: {
-                        Label(
-                            publicacion.resuelto ? "Reabrir" : publicacion.categoria.etiquetaResuelto,
-                            systemImage: publicacion.resuelto ? "arrow.uturn.backward" : "checkmark.circle.fill"
-                        )
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(publicacion.resuelto ? PetTheme.warning : PetTheme.success)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill((publicacion.resuelto ? PetTheme.warning : PetTheme.success).opacity(0.14))
-                        )
-                    }
-                    .buttonStyle(TactileButtonStyle())
-                    
-                    Button {
-                        onSolicitarEliminar()
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(PetTheme.danger)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(PetTheme.danger.opacity(0.12)))
-                    }
-                    .buttonStyle(TactileButtonStyle())
-                }
-                .padding(.top, 2)
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
+
+            campoBusqueda
+                .padding(.horizontal, 20)
+
+            if !hayBusqueda {
+                ChipsCategoria(seleccion: $estado.categoria, conteos: conteos, total: conteos.values.reduce(0, +))
             }
         }
-        .opacity(publicacion.resuelto ? 0.78 : 1.0)
-        .bentoCard(cornerRadius: 24, padding: 12)
+        .padding(.bottom, 4)
     }
-    
+
     @ViewBuilder
-    private func mediaBlock(accent: Color) -> some View {
-        if let data = publicacion.fotoData, let uiImage = UIImage(data: data) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
+    private var lineaUbicacion: some View {
+        if ubicacion.permisoDenegado {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: {
+                Label("Activa la ubicación para ver distancias", systemImage: "location.slash")
+                    .underline()
+            }
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Paleta.error)
+        } else if ubicacion.permisoPendiente && !ubicacion.estaBuscandoUbicacion {
+            Button {
+                ubicacion.solicitarUbicacion()
+            } label: {
+                Label("Permitir ubicación", systemImage: "location")
+                    .underline()
+            }
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Paleta.tinta)
         } else {
-            ZStack {
-                LinearGradient(
-                    colors: [accent.opacity(0.24), PetTheme.brandAccent.opacity(0.16)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+            Label(ubicacion.ultimaZonaDetectada ?? "Buscando tu colonia…", systemImage: "location.fill")
+                .font(.footnote)
+                .foregroundStyle(Paleta.tintaSecundaria)
+                .lineLimit(1)
+        }
+    }
+
+    private var campoBusqueda: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Paleta.tintaSecundaria)
+                TextField("Nombre, especie o colonia", text: $busqueda)
+                    .focused($buscando)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                if !busqueda.isEmpty {
+                    Button {
+                        busqueda = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Paleta.tintaTenue)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Borrar búsqueda")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .caraBrutal(Paleta.hoja, radio: 12, borde: buscando ? 2 : 1.5)
+
+            if buscando || hayBusqueda {
+                Button("Cancelar") {
+                    busqueda = ""
+                    buscando = false
+                    withAnimation(.snappy) { estado.detente = .medium }
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Paleta.tinta)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: buscando)
+    }
+
+    private var menuFiltro: some View {
+        let tieneAjuste = estado.filtro != .todas || estado.orden != .recientes
+        return Menu {
+            Section("Mostrar") {
+                Picker("Mostrar", selection: $estado.filtro) {
+                    ForEach(FiltroEstado.allCases) { filtro in
+                        Label(filtro.rawValue, systemImage: filtro.icono).tag(filtro)
+                    }
+                }
+            }
+            Section("Ordenar por") {
+                Picker("Ordenar por", selection: $estado.orden) {
+                    ForEach(OrdenPublicaciones.allCases) { orden in
+                        Label(orden.rawValue, systemImage: orden.icono).tag(orden)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(tieneAjuste ? Paleta.tintaFija : Paleta.tinta)
+                .frame(width: 40, height: 40)
+                .caraBrutal(tieneAjuste ? Paleta.amarillo : Paleta.hoja, radio: 20)
+                .sombraBrutal(radio: 20, distancia: 3)
+        }
+        .accessibilityLabel("Filtrar y ordenar publicaciones")
+        .accessibilityValue("\(estado.filtro.rawValue), \(estado.orden.rawValue)")
+    }
+
+    // MARK: - Lista
+
+    private var lista: some View {
+        List {
+            if publicaciones.isEmpty {
+                EstadoVacio(
+                    icono: "pawprint.fill",
+                    titulo: "Todavía no hay publicaciones",
+                    detalle: "Cuando alguien avise de una mascota perdida, una adopción o un paseo, aparecerá aquí y en el mapa.",
+                    boton: "Nueva publicación",
+                    accion: { estado.mostrarNuevaPublicacion = true },
+                    secundario: "Ver con publicaciones de ejemplo",
+                    accionSecundaria: cargarEjemplos
                 )
-                VStack(spacing: 6) {
-                    Image(systemName: "pawprint.fill")
-                        .font(.system(size: 36, weight: .bold))
-                        .foregroundStyle(accent)
-                    Text(publicacion.nombreMascota)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(PetTheme.primaryText(scheme))
+                .filaLimpia()
+            } else if hayBusqueda {
+                if resultados.isEmpty {
+                    EstadoVacio(
+                        icono: "magnifyingglass",
+                        titulo: "Sin resultados para “\(busqueda)”",
+                        detalle: "Revisa la ortografía o busca por especie o colonia.",
+                        relleno: Paleta.hoja
+                    )
+                    .filaLimpia()
+                } else {
+                    Text(resultados.count == 1 ? "1 resultado" : "\(resultados.count) resultados")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Paleta.tintaSecundaria)
+                        .filaLimpia()
+                    ForEach(resultados) { tarjeta($0) }
+                }
+            } else {
+                resumen
+                    .filaLimpia()
+                if visibles.isEmpty {
+                    vacioFiltrado
+                        .filaLimpia()
+                } else {
+                    ForEach(visibles) { tarjeta($0) }
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .contentMargins(.bottom, 24, for: .scrollContent)
+        .animation(.snappy, value: estado.categoria)
+        .animation(.snappy, value: estado.filtro)
+        .animation(.snappy, value: estado.orden)
+        .refreshable {
+            ubicacion.solicitarUbicacion()
+            try? await Task.sleep(nanoseconds: 450_000_000)
+        }
+    }
+
+    private var resumen: some View {
+        HStack(spacing: 8) {
+            Text(textoResumen)
+                .font(.footnote)
+                .foregroundStyle(Paleta.tintaSecundaria)
+            Spacer(minLength: 8)
+            if estado.orden == .cercanas {
+                Button {
+                    withAnimation(.snappy) { estado.orden = .recientes }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "location.north.line")
+                            .imageScale(.small)
+                        Text("Cercanas")
+                        Image(systemName: "xmark")
+                            .imageScale(.small)
+                    }
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Paleta.tinta)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .caraBrutal(Paleta.hoja, radio: 8, borde: 1.5)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quitar orden por cercanía")
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+            if estado.filtro != .todas {
+                Button {
+                    withAnimation(.snappy) { estado.filtro = .todas }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(estado.filtro.rawValue)
+                        Image(systemName: "xmark")
+                            .imageScale(.small)
+                    }
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Paleta.tintaFija)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .caraBrutal(Paleta.amarillo, radio: 8, borde: 1.5)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quitar filtro \(estado.filtro.rawValue)")
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+    }
+
+    private var textoResumen: String {
+        if let categoria = estado.categoria {
+            let deCategoria = publicaciones.filter { $0.categoria == categoria }
+            let activas = deCategoria.filter { !$0.resuelto }.count
+            return categoria.resumen(activas: activas, resueltas: deCategoria.count - activas)
+        }
+        let perdidas = publicaciones.filter { $0.categoria == .extraviado && !$0.resuelto }.count
+        switch perdidas {
+        case 0: return "Ninguna mascota perdida cerca"
+        case 1: return "1 mascota perdida cerca"
+        default: return "\(perdidas) mascotas perdidas cerca"
+        }
+    }
+
+    @ViewBuilder
+    private var vacioFiltrado: some View {
+        if estado.filtro != .todas {
+            EstadoVacio(
+                icono: estado.filtro.icono,
+                titulo: "Nada en \(estado.filtro.rawValue)",
+                detalle: estado.categoria.map { "No hay publicaciones \(estado.filtro.rawValue.lowercased()) en \($0.rawValue)." }
+                    ?? "No hay publicaciones \(estado.filtro.rawValue.lowercased()).",
+                boton: "Ver todas",
+                relleno: Paleta.hoja,
+                accion: { withAnimation(.snappy) { estado.filtro = .todas } }
+            )
+        } else if let categoria = estado.categoria {
+            let texto = textosVacio(categoria)
+            EstadoVacio(
+                icono: categoria.icono,
+                titulo: texto.titulo,
+                detalle: texto.detalle,
+                boton: texto.boton,
+                relleno: categoria.color,
+                accion: { estado.mostrarNuevaPublicacion = true }
+            )
+        }
+    }
+
+    private func textosVacio(_ categoria: CategoriaPublicacion) -> (titulo: String, detalle: String, boton: String) {
+        switch categoria {
+        case .extraviado:
+            return ("Ninguna mascota perdida",
+                    "Si ves una mascota sola en la calle, publícala para que su familia la encuentre.",
+                    "Publicar un aviso")
+        case .adopcion:
+            return ("Nadie busca hogar por ahora",
+                    "Si rescataste a una mascota o ya no puedes cuidarla, publícala aquí.",
+                    "Dar en adopción")
+        case .paseo:
+            return ("No hay paseos programados",
+                    "Organiza uno y tus vecinos podrán sumarse.",
+                    "Organizar un paseo")
+        }
+    }
+
+    // MARK: - Tarjeta
+
+    private func tarjeta(_ p: PublicacionMascota) -> some View {
+        Button {
+            buscando = false
+            estado.abrir(p)
+        } label: {
+            TarjetaPublicacion(publicacion: p)
+        }
+        .buttonStyle(PresionBrutal(radio: 18, distancia: 4))
+        .padding(.trailing, 4)
+        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                acciones.alternarResuelto(p)
+            } label: {
+                Label(
+                    p.resuelto ? "Reabrir" : p.categoria.etiquetaResuelto,
+                    systemImage: p.resuelto ? "arrow.uturn.backward" : "checkmark"
+                )
+            }
+            .tint(p.resuelto ? Paleta.tintaSecundaria : Paleta.exito)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                acciones.eliminar(p)
+            } label: {
+                Label("Eliminar", systemImage: "trash")
+            }
+            Button {
+                acciones.alternarFavorito(p)
+            } label: {
+                Label(p.esFavorito ? "Quitar" : "Guardar", systemImage: p.esFavorito ? "bookmark.slash" : "bookmark")
+            }
+            .tint(Paleta.tintaSecundaria)
+        }
+        .contextMenu {
+            Button {
+                acciones.alternarFavorito(p)
+            } label: {
+                Label(p.esFavorito ? "Quitar de Guardadas" : "Guardar", systemImage: p.esFavorito ? "bookmark.slash" : "bookmark")
+            }
+            Button {
+                acciones.alternarResuelto(p)
+            } label: {
+                Label(
+                    p.resuelto ? "Reabrir" : p.categoria.accionResolver,
+                    systemImage: p.resuelto ? "arrow.uturn.backward" : "checkmark.circle"
+                )
+            }
+            ShareLink(item: p.textoParaCompartir) {
+                Label("Compartir texto", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                acciones.compartirCartel(p)
+            } label: {
+                Label("Compartir cartel", systemImage: "photo.artframe")
+            }
+            Divider()
+            Button(role: .destructive) {
+                acciones.eliminar(p)
+            } label: {
+                Label("Eliminar", systemImage: "trash")
+            }
+        }
+    }
+
+    private func cargarEjemplos() {
+        withAnimation(.snappy) {
+            for ejemplo in PublicacionMascota.ejemplosDemo() {
+                contexto.insert(ejemplo)
+            }
+            estado.categoria = nil
+            estado.filtro = .todas
+        }
+        avisos.mostrar("Se agregaron 4 publicaciones de ejemplo", icono: "tray.and.arrow.down")
     }
 }
 
-// MARK: - Tarjeta Compacta Bento (2 Columnas)
-struct BentoCompactCard: View {
-    @Environment(\.colorScheme) private var scheme
+// MARK: - Tarjeta de publicación
+
+struct TarjetaPublicacion: View {
     let publicacion: PublicacionMascota
-    let distancia: String
-    var onToggleFavorito: () -> Void
-    var onToggleResuelto: () -> Void
-    var onSolicitarEliminar: () -> Void
-    
+    @EnvironmentObject private var ubicacion: LocationManager
+
+    private var meta: String {
+        let cuando = publicacion.fechaPublicacion.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        let lugar = publicacion.zona.components(separatedBy: ",").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return lugar.isEmpty ? cuando.capitalizedPrimera : "\(cuando.capitalizedPrimera) · \(lugar)"
+    }
+
     var body: some View {
-        let accent = PetTheme.accent(for: publicacion.categoria)
-        
-        VStack(alignment: .leading, spacing: 9) {
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let data = publicacion.fotoData, let uiImage = UIImage(data: data) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            LinearGradient(
-                                colors: [accent.opacity(0.22), PetTheme.insetSurface(scheme)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            Image(systemName: "pawprint.fill")
-                                .font(.system(size: 26))
-                                .foregroundStyle(accent)
-                        }
+        VStack(alignment: .leading, spacing: 0) {
+            FotoMascota(publicacion: publicacion, alto: 164)
+                .overlay(alignment: .topLeading) {
+                    Sello.de(publicacion)
+                        .padding(12)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if publicacion.esFavorito {
+                        Image(systemName: "bookmark.fill")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Paleta.tintaFija)
+                            .frame(width: 30, height: 30)
+                            .background(Paleta.amarillo, in: Circle())
+                            .overlay(Circle().strokeBorder(Paleta.tintaFija, lineWidth: 1.5))
+                            .padding(10)
+                            .accessibilityLabel("Guardada")
                     }
                 }
-                .frame(height: 112)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                
-                Button {
-                    onToggleFavorito()
-                } label: {
-                    Image(systemName: publicacion.esFavorito ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(publicacion.esFavorito ? accent : PetTheme.primaryText(scheme))
-                        .frame(width: 28, height: 28)
-                        .glassCard(cornerRadius: 14)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Paleta.tinta).frame(height: 2)
                 }
-                .buttonStyle(TactileButtonStyle())
-                .padding(7)
-            }
-            
-            VStack(alignment: .leading, spacing: 3) {
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(publicacion.nombreMascota)
+                        .font(.nombreTarjeta)
+                        .foregroundStyle(Paleta.tinta)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let distancia = ubicacion.textoDistancia(latitud: publicacion.latitud, longitud: publicacion.longitud) {
+                        Text(distancia)
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(Paleta.tinta)
+                            .lineLimit(1)
+                    }
+                }
                 Text(publicacion.titulo)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundStyle(PetTheme.primaryText(scheme))
+                    .font(.subheadline)
+                    .foregroundStyle(Paleta.tintaSecundaria)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(meta)
+                    .font(.footnote)
+                    .foregroundStyle(Paleta.tintaTenue)
                     .lineLimit(1)
-                
-                Text("\(publicacion.nombreMascota) • \(publicacion.especie)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(PetTheme.secondaryText(scheme))
-                    .lineLimit(1)
-                
-                Label(distancia, systemImage: "mappin.and.ellipse")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(PetTheme.brandAccent)
-                    .lineLimit(1)
+                    .padding(.top, 2)
             }
-            
-            HStack(spacing: 6) {
-                Button {
-                    onToggleResuelto()
-                } label: {
-                    Image(systemName: publicacion.resuelto ? "arrow.uturn.backward" : "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(publicacion.resuelto ? PetTheme.warning : PetTheme.success)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill((publicacion.resuelto ? PetTheme.warning : PetTheme.success).opacity(0.14))
-                        )
-                }
-                .buttonStyle(TactileButtonStyle())
-                
-                Button {
-                    onSolicitarEliminar()
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(PetTheme.danger)
-                        .frame(width: 30, height: 26)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(PetTheme.danger.opacity(0.12))
-                        )
-                }
-                .buttonStyle(TactileButtonStyle())
-            }
+            .padding(14)
         }
-        .opacity(publicacion.resuelto ? 0.72 : 1.0)
-        .bentoCard(cornerRadius: 20, padding: 10)
+        .caraBrutal(Paleta.hoja, radio: 18)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Fila de lista sin fondo, separador ni sangría extra.
+    func filaLimpia() -> some View {
+        self
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+    }
+}
+
+extension String {
+    /// "hace 3 h" → "Hace 3 h"
+    var capitalizedPrimera: String {
+        self.prefix(1).uppercased() + self.dropFirst()
     }
 }

@@ -1,27 +1,30 @@
 import Foundation
 import SwiftData
+import CoreLocation
 
 enum CategoriaPublicacion: String, Codable, CaseIterable {
+    // El rawValue es lo que se guarda en SwiftData. Si se cambia, las publicaciones
+    // existentes dejan de reconocer su categoría.
     case extraviado = "Extraviados"
     case adopcion = "Adopción"
     case paseo = "Paseos"
-    
+
     var icono: String {
         switch self {
-        case .extraviado: return "exclamationmark.triangle.fill"
-        case .adopcion: return "heart.fill"
+        case .extraviado: return "magnifyingglass"
+        case .adopcion: return "house.fill"
         case .paseo: return "figure.walk"
         }
     }
-    
-    var descripcionCorta: String {
+
+    var etiquetaActivo: String {
         switch self {
-        case .extraviado: return "Alertas urgentes"
-        case .adopcion: return "Buscan hogar"
-        case .paseo: return "Rutas y paseadores"
+        case .extraviado: return "Se busca"
+        case .adopcion: return "En adopción"
+        case .paseo: return "Abierto"
         }
     }
-    
+
     var etiquetaResuelto: String {
         switch self {
         case .extraviado: return "Encontrado"
@@ -29,45 +32,137 @@ enum CategoriaPublicacion: String, Codable, CaseIterable {
         case .paseo: return "Completado"
         }
     }
+
+    var accionResolver: String {
+        "Marcar como \(etiquetaResuelto.lowercased())"
+    }
+
+    var mensajeResuelto: String {
+        switch self {
+        case .extraviado: return "Esta mascota ya volvió a casa."
+        case .adopcion: return "Esta mascota ya encontró familia."
+        case .paseo: return "Este paseo ya se realizó."
+        }
+    }
+
+    var ayudaFormulario: String {
+        switch self {
+        case .extraviado: return "Para mascotas perdidas o que encontraste solas en la calle."
+        case .adopcion: return "Para mascotas que necesitan un hogar."
+        case .paseo: return "Para organizar paseos en grupo por la colonia."
+        }
+    }
+
+    var ejemploTitulo: String {
+        switch self {
+        case .extraviado: return "Ej. Se busca a Max en Parque México"
+        case .adopcion: return "Ej. Canela busca hogar"
+        case .paseo: return "Ej. Paseo matutino en Parque Hundido"
+        }
+    }
+
+    var tituloUbicacion: String {
+        switch self {
+        case .extraviado: return "Dónde se vio por última vez"
+        case .adopcion: return "Ubicación"
+        case .paseo: return "Punto de encuentro"
+        }
+    }
+
+    var etiquetaZona: String {
+        self == .paseo ? "Punto" : "Zona"
+    }
+
+    func sugerenciaTitulo(nombre: String, zona: String) -> String {
+        let lugar = zona.components(separatedBy: ",").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch self {
+        case .extraviado:
+            return lugar.isEmpty ? "Se busca a \(nombre)" : "Se busca a \(nombre) en \(lugar)"
+        case .adopcion:
+            return "\(nombre) busca hogar"
+        case .paseo:
+            return lugar.isEmpty ? "Paseo con \(nombre)" : "Paseo con \(nombre) en \(lugar)"
+        }
+    }
+
+    func resumen(activas: Int, resueltas: Int) -> String {
+        let base: String
+        switch self {
+        case .extraviado:
+            base = activas == 0 ? "Ninguna alerta activa" : contar(activas, "alerta activa", "alertas activas")
+        case .adopcion:
+            base = activas == 0 ? "Nadie busca hogar ahora" : contar(activas, "busca hogar", "buscan hogar")
+        case .paseo:
+            base = activas == 0 ? "Sin paseos abiertos" : contar(activas, "paseo abierto", "paseos abiertos")
+        }
+        guard resueltas > 0 else { return base }
+
+        let extra: String
+        switch self {
+        case .extraviado: extra = contar(resueltas, "ya volvió a casa", "ya volvieron a casa")
+        case .adopcion: extra = contar(resueltas, "adoptada", "adoptadas")
+        case .paseo: extra = contar(resueltas, "completado", "completados")
+        }
+        return "\(base) · \(extra)"
+    }
+
+    private func contar(_ n: Int, _ singular: String, _ plural: String) -> String {
+        "\(n) \(n == 1 ? singular : plural)"
+    }
 }
 
 @Model
 final class PublicacionMascota {
     var id: UUID
-    var titulo: String          // Ej: "Cachorro mestizo en adopción" o "Max perdido"
+    var titulo: String
     var nombreMascota: String
     var especie: String         // Perro, Gato, Ave, Otro
-    var categoriaRaw: String    // Guarda el rawValue de CategoriaPublicacion
-    var descripcion: String     // Detalles, zona de paseo, carácter, etc.
-    var telefonoContacto: String
+    var categoriaRaw: String
+    var descripcion: String
+    var telefonoContacto: String   // Solo dígitos
     var fechaPublicacion: Date
-    var resuelto: Bool          // Ej: Adoptado, Encontrado o Paseador asignado
-    
-    // Información enriquecida (zona, edad y guardados)
+    var resuelto: Bool
+
     var zona: String = ""
     var edadAproximada: String = ""
     var esFavorito: Bool = false
-    
+
     // Sensor GPS (3.2)
     var latitud: Double
     var longitud: Double
-    
+
     // Multimedia (3.4)
-    var sonidoAsociado: String  // Ej: "ladrido", "maullido", "silbato"
-    
+    var sonidoAsociado: String  // "ladrido", "maullido" o "silbato"
+
     @Attribute(.externalStorage)
     var fotoData: Data?
-    
-    // Propiedad calculada para manejar el enum cómodamente en SwiftUI
+
     var categoria: CategoriaPublicacion {
         get { CategoriaPublicacion(rawValue: categoriaRaw) ?? .extraviado }
         set { categoriaRaw = newValue.rawValue }
     }
-    
+
     var tieneCoordenadasValidas: Bool {
         abs(latitud) > 0.0001 || abs(longitud) > 0.0001
     }
-    
+
+    var coordenada: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitud, longitude: longitud)
+    }
+
+    var inicial: String {
+        let limpio = nombreMascota.trimmingCharacters(in: .whitespacesAndNewlines)
+        return limpio.first.map { String($0).uppercased() } ?? "?"
+    }
+
+    var resumenMascota: String {
+        [especie, edadAproximada]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
     var telefonoFormateado: String {
         let digitos = telefonoContacto.filter { $0.isNumber }
         guard digitos.count == 10 else { return telefonoContacto }
@@ -76,22 +171,49 @@ final class PublicacionMascota {
         let p3 = digitos.suffix(4)
         return "\(p1) \(p2) \(p3)"
     }
-    
+
     var textoParaCompartir: String {
-        let estado = resuelto ? "[\(categoria.etiquetaResuelto.uppercased())]" : "[\(categoria.rawValue.uppercased())]"
-        let zonaTexto = zona.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Sin zona especificada" : zona
-        let edadTexto = edadAproximada.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " • \(edadAproximada)"
-        let desc = descripcion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Sin descripción adicional." : descripcion
-        return """
-        \(estado) \(titulo)
-        Mascota: \(nombreMascota) (\(especie)\(edadTexto))
-        Zona: \(zonaTexto)
-        Detalles: \(desc)
-        Contacto: \(telefonoFormateado)
-        — Compartido desde ComunidadPet
-        """
+        var lineas: [String] = []
+        if resuelto {
+            lineas.append("Actualización: \(categoria.mensajeResuelto)")
+        }
+        lineas.append(titulo)
+
+        var datos = resumenMascota
+        let lugar = zona.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !lugar.isEmpty { datos += datos.isEmpty ? lugar : " · \(lugar)" }
+        if !datos.isEmpty { lineas.append(datos) }
+
+        let desc = descripcion.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !desc.isEmpty { lineas += ["", desc] }
+
+        if !resuelto {
+            lineas.append("")
+            switch categoria {
+            case .extraviado: lineas.append("Si lo ves, llama al \(telefonoFormateado).")
+            case .adopcion: lineas.append("Si te interesa adoptar, escribe al \(telefonoFormateado).")
+            case .paseo: lineas.append("Para apartar lugar: \(telefonoFormateado).")
+            }
+        }
+        return lineas.joined(separator: "\n")
     }
-    
+
+    var mensajeSMS: String {
+        switch categoria {
+        case .extraviado: return "Hola, vi tu publicación sobre \(nombreMascota) en ComunidadPet."
+        case .adopcion: return "Hola, me interesa adoptar a \(nombreMascota). Vi tu publicación en ComunidadPet."
+        case .paseo: return "Hola, quiero sumarme al paseo con \(nombreMascota) que vi en ComunidadPet."
+        }
+    }
+
+    var urlWhatsApp: URL? {
+        let digitos = telefonoContacto.filter { $0.isASCII && $0.isNumber }
+        guard !digitos.isEmpty else { return nil }
+        let numero = digitos.count == 10 ? "52\(digitos)" : digitos
+        let texto = mensajeSMS.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return URL(string: "https://wa.me/\(numero)?text=\(texto)")
+    }
+
     init(
         titulo: String,
         nombreMascota: String,
@@ -126,18 +248,17 @@ final class PublicacionMascota {
         self.sonidoAsociado = sonidoAsociado
         self.fotoData = fotoData
     }
-    
+
     static func ejemplosDemo() -> [PublicacionMascota] {
         [
             PublicacionMascota(
-                titulo: "Max perdido cerca del Parque México",
+                titulo: "Se busca a Max cerca del Parque México",
                 nombreMascota: "Max",
                 especie: "Perro",
                 categoria: .extraviado,
-                descripcion: "Mestizo dorado de tamaño mediano con collar rojo y placa amarilla. Es muy amigable y acude al silbato.",
+                descripcion: "Mestizo dorado de tamaño mediano, collar rojo con placa amarilla. Es muy amigable y viene cuando escucha el silbato. Se soltó de la correa el domingo por la tarde.",
                 telefonoContacto: "5512345678",
                 fechaPublicacion: .now.addingTimeInterval(-3600 * 3),
-                resuelto: false,
                 zona: "Hipódromo Condesa, CDMX",
                 edadAproximada: "2 años",
                 esFavorito: true,
@@ -146,17 +267,15 @@ final class PublicacionMascota {
                 sonidoAsociado: "silbato"
             ),
             PublicacionMascota(
-                titulo: "Canela busca hogar responsable",
+                titulo: "Canela busca hogar",
                 nombreMascota: "Canela",
                 especie: "Perro",
                 categoria: .adopcion,
-                descripcion: "Cachorra vacunada, desparasitada y muy cariñosa. Ideal para departamento o familia con niños.",
+                descripcion: "Cachorra vacunada y desparasitada. Le encanta dormir en las piernas de quien esté cerca. Ideal para departamento o familia con niños.",
                 telefonoContacto: "5544332211",
                 fechaPublicacion: .now.addingTimeInterval(-3600 * 14),
-                resuelto: false,
                 zona: "Roma Norte, CDMX",
                 edadAproximada: "5 meses",
-                esFavorito: false,
                 latitud: 19.4195,
                 longitud: -99.1621,
                 sonidoAsociado: "ladrido"
@@ -166,33 +285,91 @@ final class PublicacionMascota {
                 nombreMascota: "Rocky",
                 especie: "Perro",
                 categoria: .paseo,
-                descripcion: "Paseos grupales tranquilos de 45 minutos a las 8:00 AM. Cupo para perros sociables con correa.",
+                descripcion: "Paseos tranquilos de 45 minutos, de lunes a viernes a las 8:00. Hay lugar para tres perros sociables. Trae correa y bolsitas.",
                 telefonoContacto: "5599887766",
                 fechaPublicacion: .now.addingTimeInterval(-3600 * 26),
-                resuelto: false,
                 zona: "Extremadura Insurgentes, CDMX",
                 edadAproximada: "3 años",
-                esFavorito: false,
                 latitud: 19.3788,
                 longitud: -99.1774,
                 sonidoAsociado: "silbato"
             ),
             PublicacionMascota(
-                titulo: "Michi resguardada en portería",
+                titulo: "Gata gris resguardada en portería",
                 nombreMascota: "Michi",
                 especie: "Gato",
                 categoria: .extraviado,
-                descripcion: "Gatita gris atigrada de ojos verdes encontrada sin collar. Ya fue entregada a su familia.",
+                descripcion: "Gata gris atigrada de ojos verdes, sin collar. La cuidó el portero del edificio hasta que su familia vino por ella.",
                 telefonoContacto: "5587654321",
                 fechaPublicacion: .now.addingTimeInterval(-3600 * 48),
                 resuelto: true,
                 zona: "Del Valle Centro, CDMX",
                 edadAproximada: "1 año",
-                esFavorito: false,
                 latitud: 19.3891,
                 longitud: -99.1642,
                 sonidoAsociado: "maullido"
             )
         ]
+    }
+}
+
+/// Copia en memoria de una publicación. Se usa para poder deshacer un borrado.
+struct CopiaPublicacion {
+    let id: UUID
+    let titulo: String
+    let nombreMascota: String
+    let especie: String
+    let categoria: CategoriaPublicacion
+    let descripcion: String
+    let telefonoContacto: String
+    let fechaPublicacion: Date
+    let resuelto: Bool
+    let zona: String
+    let edadAproximada: String
+    let esFavorito: Bool
+    let latitud: Double
+    let longitud: Double
+    let sonidoAsociado: String
+    let fotoData: Data?
+
+    init(_ p: PublicacionMascota) {
+        id = p.id
+        titulo = p.titulo
+        nombreMascota = p.nombreMascota
+        especie = p.especie
+        categoria = p.categoria
+        descripcion = p.descripcion
+        telefonoContacto = p.telefonoContacto
+        fechaPublicacion = p.fechaPublicacion
+        resuelto = p.resuelto
+        zona = p.zona
+        edadAproximada = p.edadAproximada
+        esFavorito = p.esFavorito
+        latitud = p.latitud
+        longitud = p.longitud
+        sonidoAsociado = p.sonidoAsociado
+        fotoData = p.fotoData
+    }
+
+    func restaurar() -> PublicacionMascota {
+        let p = PublicacionMascota(
+            titulo: titulo,
+            nombreMascota: nombreMascota,
+            especie: especie,
+            categoria: categoria,
+            descripcion: descripcion,
+            telefonoContacto: telefonoContacto,
+            fechaPublicacion: fechaPublicacion,
+            resuelto: resuelto,
+            zona: zona,
+            edadAproximada: edadAproximada,
+            esFavorito: esFavorito,
+            latitud: latitud,
+            longitud: longitud,
+            sonidoAsociado: sonidoAsociado,
+            fotoData: fotoData
+        )
+        p.id = id
+        return p
     }
 }
