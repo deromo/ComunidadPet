@@ -5,7 +5,7 @@ import SwiftData
 struct ComunidadPetApp: App {
     var body: some Scene {
         WindowGroup {
-            MuroPrincipalView()
+            MainTabContainerView()
         }
         .modelContainer(for: PublicacionMascota.self)
     }

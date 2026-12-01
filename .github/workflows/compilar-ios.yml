@@ -1,0 +1,62 @@
+name: Compilar SwiftUI (iOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      generar_ipa:
+        description: "Generar .ipa sin firma para probar en iPhone con AltStore / Sideloadly"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: macos-26
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Mostrar versión de Xcode y esquemas
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project "Proyecto_Final_iOS/ComunidadPet.xcodeproj"
+
+      - name: Compilar para el simulador de iOS
+        run: |
+          xcodebuild \
+            -project "Proyecto_Final_iOS/ComunidadPet.xcodeproj" \
+            -scheme "ComunidadPet" \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Compilar y empaquetar IPA sin firma (opcional)
+        if: ${{ inputs.generar_ipa == true }}
+        run: |
+          xcodebuild \
+            -project "Proyecto_Final_iOS/ComunidadPet.xcodeproj" \
+            -scheme "ComunidadPet" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/ComunidadPet.app" Payload/
+          zip -r "ComunidadPet-unsigned.ipa" Payload
+
+      - name: Subir IPA como artefacto
+        if: ${{ inputs.generar_ipa == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ComunidadPet-unsigned-ipa
+          path: ComunidadPet-unsigned.ipa
+          if-no-files-found: error
