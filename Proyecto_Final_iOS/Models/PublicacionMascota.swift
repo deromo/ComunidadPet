@@ -113,9 +113,18 @@ enum CategoriaPublicacion: String, Codable, CaseIterable {
 }
 
 struct NotaSeguimiento: Identifiable, Hashable {
-    let id: Int
+    let id: String
+    let indiceLinea: Int
     let fecha: Date
     let texto: String
+}
+
+extension String {
+    /// Codifica un valor de parámetro URL escapando `&`, `+`, `=`, `?` y `#`.
+    var codificadoQuery: String {
+        let permitidos = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))
+        return addingPercentEncoding(withAllowedCharacters: permitidos) ?? self
+    }
 }
 
 @Model
@@ -217,13 +226,13 @@ final class PublicacionMascota {
         let digitos = telefonoContacto.filter { $0.isASCII && $0.isNumber }
         guard !digitos.isEmpty else { return nil }
         let numero = digitos.count == 10 ? "52\(digitos)" : digitos
-        let texto = mensajeSMS.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let texto = mensajeSMS.codificadoQuery
         return URL(string: "https://wa.me/\(numero)?text=\(texto)")
     }
 
     var enlaceMapas: URL? {
         guard tieneCoordenadasValidas else { return nil }
-        let nombre = nombreMascota.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Mascota"
+        let nombre = nombreMascota.codificadoQuery
         return URL(string: "https://maps.apple.com/?ll=\(latitud),\(longitud)&q=\(nombre)")
     }
 
@@ -237,7 +246,12 @@ final class PublicacionMascota {
                       let marcaTiempo = TimeInterval(partes[0]) else { return nil }
                 let texto = String(partes[1]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !texto.isEmpty else { return nil }
-                return NotaSeguimiento(id: indice, fecha: Date(timeIntervalSince1970: marcaTiempo), texto: texto)
+                return NotaSeguimiento(
+                    id: "\(Int(marcaTiempo))|\(indice)|\(texto)",
+                    indiceLinea: indice,
+                    fecha: Date(timeIntervalSince1970: marcaTiempo),
+                    texto: texto
+                )
             }
             .sorted { $0.fecha > $1.fecha }
     }
@@ -255,10 +269,12 @@ final class PublicacionMascota {
     func eliminarNota(_ nota: NotaSeguimiento) {
         let objetivo = "\(Int(nota.fecha.timeIntervalSince1970))|\(nota.texto)"
         var lineas = bitacoraNotas.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-        if let i = lineas.firstIndex(of: objetivo) {
+        if lineas.indices.contains(nota.indiceLinea), lineas[nota.indiceLinea] == objetivo {
+            lineas.remove(at: nota.indiceLinea)
+        } else if let i = lineas.firstIndex(of: objetivo) {
             lineas.remove(at: i)
-            bitacoraNotas = lineas.joined(separator: "\n")
         }
+        bitacoraNotas = lineas.joined(separator: "\n")
     }
 
     init(

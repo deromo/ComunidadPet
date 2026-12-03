@@ -68,7 +68,22 @@ struct MapaComunidadView: View {
         .onChange(of: estado.filtro) { _, _ in encuadrarTodo() }
         .onChange(of: estado.especieFiltro) { _, _ in encuadrarTodo() }
         .onChange(of: estado.radioDistancia) { _, _ in encuadrarTodo() }
+        .onAppear {
+            reajustarCamara()
+        }
+        .onChange(of: enPanelLateral) { _, _ in
+            reajustarCamara()
+        }
         .sensoryFeedback(.selection, trigger: abierta?.id)
+    }
+
+    private func reajustarCamara() {
+        guard let p = abierta, p.tieneCoordenadasValidas else { return }
+        if !enPanelLateral && estado.detente == .minimo {
+            enfocarCompleto(p)
+        } else {
+            enfocar(p)
+        }
     }
 
     /// Centra la publicación en el área libre del mapa (toda la mitad derecha en

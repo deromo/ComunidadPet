@@ -120,8 +120,13 @@ final class EstadoApp: ObservableObject {
     @Published var orden: OrdenPublicaciones = .recientes
     @Published var mostrarNuevaPublicacion = false
     @Published var mostrarResumenColonia = false
+    @Published var modalDetalleAbierto = false
     @Published var ruta: [PublicacionMascota] = []
     @Published var detente: PresentationDetent = .medium
+
+    var tieneModalAbierto: Bool {
+        mostrarNuevaPublicacion || mostrarResumenColonia || modalDetalleAbierto
+    }
 
     var hayFiltrosActivos: Bool {
         filtro != .todas || especieFiltro != .todas || radioDistancia != .sinLimite || orden != .recientes
@@ -252,7 +257,7 @@ struct MainTabContainerView: View {
         GeometryReader { geo in
             let horizontal = verticalSizeClass == .compact || geo.size.width > geo.size.height
             Group {
-                if horizontal {
+                if enHorizontal {
                     HStack(spacing: 0) {
                         if bienvenidaVista && !mostrarBienvenida {
                             MuroPrincipalView(enHorizontal: true)
@@ -264,15 +269,20 @@ struct MainTabContainerView: View {
                         }
                         MapaComunidadView(enPanelLateral: true)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .ignoresSafeArea(edges: [.vertical, .trailing])
                     }
                     .ignoresSafeArea(.keyboard)
                 } else {
                     MapaComunidadView(enPanelLateral: false)
+                        .ignoresSafeArea()
                 }
             }
             .onAppear { enHorizontal = horizontal }
             .onChange(of: horizontal) { _, nuevo in
-                enHorizontal = nuevo
+                if !estado.tieneModalAbierto { enHorizontal = nuevo }
+            }
+            .onChange(of: estado.tieneModalAbierto) { _, abierto in
+                if !abierto { enHorizontal = horizontal }
             }
         }
         .sheet(isPresented: panelSheetVisible) {

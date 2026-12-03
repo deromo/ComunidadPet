@@ -291,12 +291,6 @@ enum CacheImagenes {
         return UIImage(cgImage: cg)
     }
 
-    static func limpiar(de id: UUID) {
-        for pixeles in [168, 1000, 1200, 1400, 1800, 2400] {
-            cache.removeObject(forKey: "\(id.uuidString)-\(pixeles)" as NSString)
-        }
-    }
-
     /// Las fotos de la cámara pesan varios MB. Se guardan a 1800 px en JPEG.
     static func prepararParaGuardar(_ data: Data) -> Data? {
         reducir(data, maxPixeles: 1800)?.jpegData(compressionQuality: 0.82)

@@ -5,6 +5,7 @@ import Combine
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
+    private let geocoderManual = CLGeocoder()
 
     @Published var ultimaUbicacion: CLLocationCoordinate2D?
     @Published var ultimaActualizacionGPS: UUID = UUID()
@@ -104,7 +105,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 
     func geocodificar(coordenada: CLLocationCoordinate2D, alTerminar: @escaping (String?) -> Void) {
         let loc = CLLocation(latitude: coordenada.latitude, longitude: coordenada.longitude)
-        CLGeocoder().reverseGeocodeLocation(loc) { lugares, _ in
+        geocoderManual.cancelGeocode()
+        geocoderManual.reverseGeocodeLocation(loc) { lugares, _ in
             let zona = Self.formatearZona(lugares?.first)
             DispatchQueue.main.async {
                 alTerminar(zona)

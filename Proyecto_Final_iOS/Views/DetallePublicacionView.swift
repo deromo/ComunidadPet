@@ -71,9 +71,16 @@ struct DetallePublicacionView: View {
                 Color.black.ignoresSafeArea().onAppear { verFoto = false }
             }
         }
+        .onChange(of: editando) { _, _ in
+            estado.modalDetalleAbierto = editando || verFoto
+        }
+        .onChange(of: verFoto) { _, _ in
+            estado.modalDetalleAbierto = editando || verFoto
+        }
         .onDisappear {
             // Abrir el visor de fotos no debe cortar el sonido.
             if !verFoto { audio.detener() }
+            if !verFoto && !editando { estado.modalDetalleAbierto = false }
         }
     }
 
@@ -503,7 +510,7 @@ struct DetallePublicacionView: View {
     }
 
     private func enviarMensaje() {
-        let cuerpo = publicacion.mensajeSMS.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let cuerpo = publicacion.mensajeSMS.codificadoQuery
         if let url = URL(string: "sms:\(publicacion.telefonoContacto)&body=\(cuerpo)") {
             openURL(url)
         }
