@@ -9,6 +9,7 @@ struct DetallePublicacionView: View {
     @Environment(\.modelContext) private var contexto
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @EnvironmentObject private var ubicacion: LocationManager
     @EnvironmentObject private var audio: AudioManager
     @EnvironmentObject private var avisos: CentroAvisos
@@ -17,6 +18,8 @@ struct DetallePublicacionView: View {
     @State private var editando = false
     @State private var confirmarEliminar = false
     @State private var verFoto = false
+    @State private var agregandoNota = false
+    @State private var nuevaNota = ""
 
     private var acciones: AccionesPublicacion {
         AccionesPublicacion(contexto: contexto, avisos: avisos)
@@ -38,6 +41,7 @@ struct DetallePublicacionView: View {
                 accionesRapidas
                 ficha
                 descripcion
+                seguimiento
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -78,10 +82,13 @@ struct DetallePublicacionView: View {
     @ViewBuilder
     private var portada: some View {
         let tieneFoto = publicacion.fotoData != nil
+        let altoPortada: CGFloat = verticalSizeClass == .compact
+            ? (tieneFoto ? 175 : 115)
+            : (tieneFoto ? 250 : 150)
         Button {
             if tieneFoto { abrirVisor() }
         } label: {
-            FotoMascota(publicacion: publicacion, alto: tieneFoto ? 250 : 150, maxPixeles: 1400)
+            FotoMascota(publicacion: publicacion, alto: altoPortada, maxPixeles: 1400)
                 .overlay(alignment: .topLeading) {
                     SelloEstampado(publicacion: publicacion)
                         .padding(14)
@@ -155,8 +162,14 @@ struct DetallePublicacionView: View {
             .accessibilityLabel(sonando ? "Detener \(sonido.rawValue)" : "Reproducir \(sonido.rawValue)")
 
             if publicacion.tieneCoordenadasValidas {
-                Mosaico(icono: "map.fill", titulo: "Ver en mapa") {
-                    withAnimation(.snappy) { estado.detente = .minimo }
+                if verticalSizeClass == .compact {
+                    Mosaico(icono: "photo.artframe", titulo: "Cartel") {
+                        acciones.compartirCartel(publicacion)
+                    }
+                } else {
+                    Mosaico(icono: "map.fill", titulo: "Ver en mapa") {
+                        withAnimation(.snappy) { estado.detente = .minimo }
+                    }
                 }
                 Mosaico(icono: "arrow.triangle.turn.up.right.diamond.fill", titulo: "Cómo llegar") {
                     abrirEnMapas()
@@ -268,6 +281,126 @@ struct DetallePublicacionView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: - Seguimiento y avistamientos
+
+    private var sugerenciasNota: [String] {
+        switch publicacion.categoria {
+        case .extraviado: return ["Vista cerca de aquí", "Lleva placa visible", "Ya hay pistas"]
+        case .adopcion: return ["Ya agendé visita", "Pregunté requisitos"]
+        case .paseo: return ["Confirmado para ir", "Llevo correa extra"]
+        }
+    }
+
+    private var seguimiento: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Seguimiento")
+                    .font(.tituloSeccion)
+                    .foregroundStyle(Paleta.tinta)
+                Spacer()
+                Button {
+                    withAnimation(.snappy) { agregandoNota.toggle() }
+                } label: {
+                    Label(agregandoNota ? "Cerrar" : "Anotar", systemImage: agregandoNota ? "xmark" : "plus")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Paleta.tintaFija)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .caraBrutal(agregandoNota ? Paleta.relleno : Paleta.amarillo, radio: 10, borde: 1.5)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if agregandoNota {
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(sugerenciasNota, id: \.self) { sugerencia in
+                                Button(sugerencia) {
+                                    guardarNota(sugerencia)
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Paleta.tinta)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .caraBrutal(Paleta.relleno, radio: 8, borde: 1.5)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("Ej. Se vio rumbo al parque", text: $nuevaNota)
+                            .submitLabel(.done)
+                            .onSubmit { guardarNota(nuevaNota) }
+                            .padding(.horizontal, 10)
+                            .frame(height: 38)
+                            .caraBrutal(Paleta.hoja, radio: 10, borde: 1.5)
+                        Button("Guardar") {
+                            guardarNota(nuevaNota)
+                        }
+                        .buttonStyle(BotonBrutal(compacto: true, anchoCompleto: false))
+                        .disabled(nuevaNota.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            let notas = publicacion.notasSeguimiento
+            if notas.isEmpty {
+                Text("Anota avistamientos o avances para tenerlos a la mano.")
+                    .font(.footnote)
+                    .foregroundStyle(Paleta.tintaTenue)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(notas.enumerated()), id: \.element.id) { indice, nota in
+                        if indice > 0 {
+                            Divider().overlay(Paleta.tinta.opacity(0.12))
+                        }
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(nota.texto)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Paleta.tinta)
+                                Text(nota.fecha.formatted(.relative(presentation: .named)).capitalizedPrimera)
+                                    .font(.caption)
+                                    .foregroundStyle(Paleta.tintaTenue)
+                            }
+                            Spacer(minLength: 6)
+                            Button {
+                                withAnimation(.snappy) { publicacion.eliminarNota(nota) }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Paleta.tintaSecundaria)
+                                    .padding(6)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Borrar nota")
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .caraBrutal(Paleta.hoja, radio: 14, borde: 1.5)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func guardarNota(_ texto: String) {
+        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return }
+        withAnimation(.snappy) {
+            publicacion.agregarNota(limpio)
+            nuevaNota = ""
+            agregandoNota = false
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        avisos.mostrar("Nota guardada en seguimiento", icono: "note.text.badge.plus")
+    }
+
     // MARK: - Barras
 
     private var barraContacto: some View {
@@ -340,6 +473,13 @@ struct DetallePublicacionView: View {
                     acciones.copiarTelefono(publicacion)
                 } label: {
                     Label("Copiar teléfono", systemImage: "doc.on.doc")
+                }
+                if publicacion.tieneCoordenadasValidas {
+                    Button {
+                        acciones.copiarEnlaceMapa(publicacion)
+                    } label: {
+                        Label("Copiar enlace del mapa", systemImage: "mappin.and.ellipse")
+                    }
                 }
                 Divider()
                 Button(role: .destructive) {

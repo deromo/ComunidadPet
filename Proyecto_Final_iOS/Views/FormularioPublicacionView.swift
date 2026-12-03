@@ -696,7 +696,7 @@ struct FormularioPublicacionView: View {
         }
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(.snappy) { estado.revelar(destino) }
+        withAnimation(.snappy) { estado.revelar(destino, ubicacion: ubicacion) }
         avisos.mostrar(
             esEdicion ? "Cambios guardados" : "Publicado en \(borrador.categoria.rawValue)",
             icono: "checkmark"
@@ -722,6 +722,7 @@ struct SelectorMapaView: View {
     var alConfirmar: (CLLocationCoordinate2D) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var camara: MapCameraPosition = .automatic
     @State private var centro: CLLocationCoordinate2D = CLLocationCoordinate2D(latitude: 19.4126, longitude: -99.1662)
     @State private var arrastrando = false
@@ -733,7 +734,7 @@ struct SelectorMapaView: View {
                     Map(position: $camara) {
                         UserAnnotation()
                     }
-                    .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .including([.park, .veterinary])))
+                    .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .including([.park])))
                     .mapControls {
                         MapUserLocationButton()
                         MapCompass()
@@ -787,19 +788,38 @@ struct SelectorMapaView: View {
                 .allowsHitTesting(false)
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 10) {
-                    Text("Mueve el mapa o toca un punto exacto")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Paleta.tintaSecundaria)
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        alConfirmar(centro)
-                        dismiss()
-                    } label: {
-                        Label("Confirmar este punto", systemImage: "checkmark")
+                Group {
+                    if verticalSizeClass == .compact {
+                        HStack(spacing: 14) {
+                            Text("Mueve el mapa o toca un punto")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Paleta.tintaSecundaria)
+                            Spacer(minLength: 8)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                alConfirmar(centro)
+                                dismiss()
+                            } label: {
+                                Label("Confirmar punto", systemImage: "checkmark")
+                            }
+                            .buttonStyle(BotonBrutal(compacto: true, anchoCompleto: false))
+                        }
+                    } else {
+                        VStack(spacing: 10) {
+                            Text("Mueve el mapa o toca un punto exacto")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Paleta.tintaSecundaria)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                alConfirmar(centro)
+                                dismiss()
+                            } label: {
+                                Label("Confirmar este punto", systemImage: "checkmark")
+                            }
+                            .buttonStyle(BotonBrutal())
+                            .padding(.trailing, 4)
+                        }
                     }
-                    .buttonStyle(BotonBrutal())
-                    .padding(.trailing, 4)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)

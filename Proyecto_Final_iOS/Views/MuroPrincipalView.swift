@@ -5,6 +5,8 @@ import UIKit
 /// Contenido del panel deslizable: encabezado, búsqueda, categorías y la lista.
 /// El detalle se abre dentro del mismo panel, como en Encontrar.
 struct MuroPrincipalView: View {
+    var enHorizontal: Bool = false
+
     @Environment(\.modelContext) private var contexto
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var estado: EstadoApp
@@ -26,11 +28,16 @@ struct MuroPrincipalView: View {
     }
 
     private var conteos: [CategoriaPublicacion: Int] {
-        Dictionary(grouping: publicaciones.filter { estado.filtro.incluye($0) }, by: \.categoria).mapValues(\.count)
+        let filtradas = publicaciones.filter {
+            estado.filtro.incluye($0)
+                && estado.especieFiltro.incluye($0)
+                && estado.radioDistancia.incluye($0, ubicacion: ubicacion)
+        }
+        return Dictionary(grouping: filtradas, by: \.categoria).mapValues(\.count)
     }
 
     private var visibles: [PublicacionMascota] {
-        ordenar(publicaciones.filter { estado.incluye($0) })
+        ordenar(publicaciones.filter { estado.incluye($0, ubicacion: ubicacion) })
     }
 
     // La búsqueda ignora categoría y filtro: quien busca "Max" no tiene por qué
@@ -89,8 +96,13 @@ struct MuroPrincipalView: View {
         .sheet(isPresented: $estado.mostrarNuevaPublicacion) {
             FormularioPublicacionView(categoriaInicial: estado.categoria ?? .extraviado)
         }
+        .sheet(isPresented: $estado.mostrarResumenColonia) {
+            ResumenColoniaView(publicaciones: publicaciones)
+        }
         .onChange(of: buscando) { _, activo in
-            if activo { withAnimation(.snappy) { estado.detente = .large } }
+            if activo && !enHorizontal {
+                withAnimation(.snappy) { estado.detente = .large }
+            }
         }
     }
 
@@ -98,21 +110,26 @@ struct MuroPrincipalView: View {
 
     private var encabezado: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Cerca de ti")
                         .font(.tituloPanel)
                         .foregroundStyle(Paleta.tinta)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     lineaUbicacion
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
+                BotonCircular(icono: "chart.bar.fill", etiqueta: "Resumen de la colonia") {
+                    estado.mostrarResumenColonia = true
+                }
                 menuFiltro
                 BotonCircular(icono: "plus", destacado: true, etiqueta: "Nueva publicación") {
                     estado.mostrarNuevaPublicacion = true
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 22)
+            .padding(.top, enHorizontal ? 14 : 22)
 
             campoBusqueda
                 .padding(.horizontal, 20)
@@ -182,7 +199,9 @@ struct MuroPrincipalView: View {
                 Button("Cancelar") {
                     busqueda = ""
                     buscando = false
-                    withAnimation(.snappy) { estado.detente = .medium }
+                    if !enHorizontal {
+                        withAnimation(.snappy) { estado.detente = .medium }
+                    }
                 }
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Paleta.tinta)
@@ -193,7 +212,7 @@ struct MuroPrincipalView: View {
     }
 
     private var menuFiltro: some View {
-        let tieneAjuste = estado.filtro != .todas || estado.orden != .recientes
+        let tieneAjuste = estado.hayFiltrosActivos
         return Menu {
             Section("Mostrar") {
                 Picker("Mostrar", selection: $estado.filtro) {
@@ -202,11 +221,33 @@ struct MuroPrincipalView: View {
                     }
                 }
             }
+            Section("Especie") {
+                Picker("Especie", selection: $estado.especieFiltro) {
+                    ForEach(FiltroEspecie.allCases) { especie in
+                        Label(especie.rawValue, systemImage: especie.icono).tag(especie)
+                    }
+                }
+            }
+            Section("Distancia máxima") {
+                Picker("Distancia máxima", selection: $estado.radioDistancia) {
+                    ForEach(RadioDistancia.allCases) { radio in
+                        Label(radio.rawValue, systemImage: radio.icono).tag(radio)
+                    }
+                }
+            }
             Section("Ordenar por") {
                 Picker("Ordenar por", selection: $estado.orden) {
                     ForEach(OrdenPublicaciones.allCases) { orden in
                         Label(orden.rawValue, systemImage: orden.icono).tag(orden)
                     }
+                }
+            }
+            if tieneAjuste {
+                Divider()
+                Button(role: .destructive) {
+                    withAnimation(.snappy) { estado.restablecerFiltros() }
+                } label: {
+                    Label("Limpiar filtros", systemImage: "arrow.counterclockwise")
                 }
             }
         } label: {
@@ -218,7 +259,7 @@ struct MuroPrincipalView: View {
                 .sombraBrutal(radio: 20, distancia: 3)
         }
         .accessibilityLabel("Filtrar y ordenar publicaciones")
-        .accessibilityValue("\(estado.filtro.rawValue), \(estado.orden.rawValue)")
+        .accessibilityValue("\(estado.filtro.rawValue), \(estado.especieFiltro.rawValue), \(estado.radioDistancia.rawValue), \(estado.orden.rawValue)")
     }
 
     // MARK: - Lista
@@ -269,6 +310,8 @@ struct MuroPrincipalView: View {
         .contentMargins(.bottom, 24, for: .scrollContent)
         .animation(.snappy, value: estado.categoria)
         .animation(.snappy, value: estado.filtro)
+        .animation(.snappy, value: estado.especieFiltro)
+        .animation(.snappy, value: estado.radioDistancia)
         .animation(.snappy, value: estado.orden)
         .refreshable {
             ubicacion.solicitarUbicacion()
@@ -277,52 +320,65 @@ struct MuroPrincipalView: View {
     }
 
     private var resumen: some View {
-        HStack(spacing: 8) {
-            Text(textoResumen)
-                .font(.footnote)
-                .foregroundStyle(Paleta.tintaSecundaria)
-            Spacer(minLength: 8)
-            if estado.orden == .cercanas {
-                Button {
-                    withAnimation(.snappy) { estado.orden = .recientes }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "location.north.line")
-                            .imageScale(.small)
-                        Text("Cercanas")
-                        Image(systemName: "xmark")
-                            .imageScale(.small)
-                    }
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Paleta.tinta)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .caraBrutal(Paleta.hoja, radio: 8, borde: 1.5)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Quitar orden por cercanía")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(textoResumen)
+                    .font(.footnote)
+                    .foregroundStyle(Paleta.tintaSecundaria)
+                Spacer(minLength: 8)
             }
-            if estado.filtro != .todas {
-                Button {
-                    withAnimation(.snappy) { estado.filtro = .todas }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(estado.filtro.rawValue)
-                        Image(systemName: "xmark")
-                            .imageScale(.small)
+
+            if estado.hayFiltrosActivos {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if estado.orden == .cercanas {
+                            chipActivo(titulo: "Cercanas", icono: "location.north.line", relleno: Paleta.hoja, textoOscuro: false) {
+                                estado.orden = .recientes
+                            }
+                        }
+                        if estado.filtro != .todas {
+                            chipActivo(titulo: estado.filtro.rawValue, icono: nil, relleno: Paleta.amarillo, textoOscuro: true) {
+                                estado.filtro = .todas
+                            }
+                        }
+                        if estado.especieFiltro != .todas {
+                            chipActivo(titulo: estado.especieFiltro.rawValue, icono: estado.especieFiltro.icono, relleno: Paleta.amarillo, textoOscuro: true) {
+                                estado.especieFiltro = .todas
+                            }
+                        }
+                        if estado.radioDistancia != .sinLimite {
+                            chipActivo(titulo: estado.radioDistancia.rawValue, icono: "dot.radiowaves.left.and.right", relleno: Paleta.hoja, textoOscuro: false) {
+                                estado.radioDistancia = .sinLimite
+                            }
+                        }
                     }
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Paleta.tintaFija)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .caraBrutal(Paleta.amarillo, radio: 8, borde: 1.5)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Quitar filtro \(estado.filtro.rawValue)")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
+    }
+
+    private func chipActivo(titulo: String, icono: String?, relleno: Color, textoOscuro: Bool, accion: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy) { accion() }
+        } label: {
+            HStack(spacing: 4) {
+                if let icono {
+                    Image(systemName: icono)
+                        .imageScale(.small)
+                }
+                Text(titulo)
+                Image(systemName: "xmark")
+                    .imageScale(.small)
+            }
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(textoOscuro ? Paleta.tintaFija : Paleta.tinta)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .caraBrutal(relleno, radio: 8, borde: 1.5)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Quitar filtro \(titulo)")
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
     private var textoResumen: String {
@@ -341,15 +397,14 @@ struct MuroPrincipalView: View {
 
     @ViewBuilder
     private var vacioFiltrado: some View {
-        if estado.filtro != .todas {
+        if estado.filtro != .todas || estado.especieFiltro != .todas || estado.radioDistancia != .sinLimite {
             EstadoVacio(
-                icono: estado.filtro.icono,
-                titulo: "Nada en \(estado.filtro.rawValue)",
-                detalle: estado.categoria.map { "No hay publicaciones \(estado.filtro.rawValue.lowercased()) en \($0.rawValue)." }
-                    ?? "No hay publicaciones \(estado.filtro.rawValue.lowercased()).",
-                boton: "Ver todas",
+                icono: estado.filtro != .todas ? estado.filtro.icono : estado.especieFiltro.icono,
+                titulo: "Sin coincidencias",
+                detalle: "No hay publicaciones con los filtros activos ahora mismo.",
+                boton: "Quitar filtros",
                 relleno: Paleta.hoja,
-                accion: { withAnimation(.snappy) { estado.filtro = .todas } }
+                accion: { withAnimation(.snappy) { estado.restablecerFiltros() } }
             )
         } else if let categoria = estado.categoria {
             let texto = textosVacio(categoria)
@@ -440,6 +495,13 @@ struct MuroPrincipalView: View {
                 acciones.compartirCartel(p)
             } label: {
                 Label("Compartir cartel", systemImage: "photo.artframe")
+            }
+            if p.tieneCoordenadasValidas {
+                Button {
+                    acciones.copiarEnlaceMapa(p)
+                } label: {
+                    Label("Copiar enlace del mapa", systemImage: "mappin.and.ellipse")
+                }
             }
             Divider()
             Button(role: .destructive) {
@@ -544,5 +606,171 @@ extension String {
     /// "hace 3 h" → "Hace 3 h"
     var capitalizedPrimera: String {
         self.prefix(1).uppercased() + self.dropFirst()
+    }
+}
+
+// MARK: - Resumen de la colonia
+
+struct ResumenColoniaView: View {
+    let publicaciones: [PublicacionMascota]
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var estado: EstadoApp
+
+    private var extraviadasActivas: Int {
+        publicaciones.filter { $0.categoria == .extraviado && !$0.resuelto }.count
+    }
+
+    private var resueltasTotal: Int {
+        publicaciones.filter(\.resuelto).count
+    }
+
+    private var adopcionActivas: Int {
+        publicaciones.filter { $0.categoria == .adopcion && !$0.resuelto }.count
+    }
+
+    private var paseosActivos: Int {
+        publicaciones.filter { $0.categoria == .paseo && !$0.resuelto }.count
+    }
+
+    private var perrosCount: Int { publicaciones.filter { $0.especie == "Perro" }.count }
+    private var gatosCount: Int { publicaciones.filter { $0.especie == "Gato" }.count }
+    private var otrasCount: Int { publicaciones.filter { $0.especie != "Perro" && $0.especie != "Gato" }.count }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Pulso rápido de las mascotas publicadas en tu comunidad.")
+                        .font(.subheadline)
+                        .foregroundStyle(Paleta.tintaSecundaria)
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        tarjetaDato(
+                            titulo: "Buscadas ahora",
+                            valor: extraviadasActivas,
+                            icono: "magnifyingglass",
+                            color: CategoriaPublicacion.extraviado.color
+                        ) {
+                            aplicar(categoria: .extraviado, filtro: .activas)
+                        }
+                        tarjetaDato(
+                            titulo: "Reencuentros",
+                            valor: resueltasTotal,
+                            icono: "checkmark.seal.fill",
+                            color: Paleta.exito
+                        ) {
+                            aplicar(categoria: nil, filtro: .resueltas)
+                        }
+                        tarjetaDato(
+                            titulo: "En adopción",
+                            valor: adopcionActivas,
+                            icono: "house.fill",
+                            color: CategoriaPublicacion.adopcion.color
+                        ) {
+                            aplicar(categoria: .adopcion, filtro: .activas)
+                        }
+                        tarjetaDato(
+                            titulo: "Paseos activos",
+                            valor: paseosActivos,
+                            icono: "figure.walk",
+                            color: CategoriaPublicacion.paseo.color
+                        ) {
+                            aplicar(categoria: .paseo, filtro: .activas)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Por especie")
+                            .font(.tituloSeccion)
+                            .foregroundStyle(Paleta.tinta)
+
+                        HStack(spacing: 10) {
+                            pildoraEspecie(titulo: "Perros", icono: "dog.fill", valor: perrosCount, filtro: .perros)
+                            pildoraEspecie(titulo: "Gatos", icono: "cat.fill", valor: gatosCount, filtro: .gatos)
+                            pildoraEspecie(titulo: "Otras", icono: "pawprint.fill", valor: otrasCount, filtro: .otras)
+                        }
+                    }
+                    .padding(14)
+                    .caraBrutal(Paleta.hoja, radio: 16)
+                    .sombraBrutal(radio: 16, distancia: 3)
+                }
+                .padding(20)
+            }
+            .background(Paleta.papel)
+            .navigationTitle("Resumen de la colonia")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Listo") { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
+        }
+    }
+
+    private func tarjetaDato(titulo: String, valor: Int, icono: String, color: Color, accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: icono)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Paleta.tintaFija)
+                        .frame(width: 34, height: 34)
+                        .background(Paleta.hoja, in: Circle())
+                        .overlay(Circle().strokeBorder(Paleta.tintaFija, lineWidth: 1.5))
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Paleta.tintaFija.opacity(0.65))
+                }
+                Text("\(valor)")
+                    .font(.system(.largeTitle, design: .rounded, weight: .black))
+                    .monospacedDigit()
+                    .foregroundStyle(Paleta.tintaFija)
+                Text(titulo)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Paleta.tintaFija)
+                    .lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .caraBrutal(color, radio: 16)
+        }
+        .buttonStyle(PresionBrutal(radio: 16, distancia: 3))
+    }
+
+    private func pildoraEspecie(titulo: String, icono: String, valor: Int, filtro: FiltroEspecie) -> some View {
+        Button {
+            withAnimation(.snappy) {
+                estado.categoria = nil
+                estado.filtro = .todas
+                estado.especieFiltro = filtro
+            }
+            dismiss()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icono)
+                    .font(.system(size: 16, weight: .bold))
+                Text("\(valor)")
+                    .font(.system(.title3, design: .rounded, weight: .black))
+                    .monospacedDigit()
+                Text(titulo)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Paleta.tinta)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .caraBrutal(Paleta.relleno, radio: 12, borde: 1.5)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func aplicar(categoria: CategoriaPublicacion?, filtro: FiltroEstado) {
+        withAnimation(.snappy) {
+            estado.categoria = categoria
+            estado.filtro = filtro
+            estado.especieFiltro = .todas
+        }
+        dismiss()
     }
 }

@@ -5,7 +5,10 @@ import MapKit
 /// Mapa de fondo. Muestra las mismas publicaciones que la lista del panel
 /// (comparten categoría y filtro) y se centra en la que esté abierta.
 struct MapaComunidadView: View {
+    var enPanelLateral: Bool = false
+
     @EnvironmentObject private var estado: EstadoApp
+    @EnvironmentObject private var ubicacion: LocationManager
 
     @Query(sort: \PublicacionMascota.fechaPublicacion, order: .reverse)
     private var publicaciones: [PublicacionMascota]
@@ -13,7 +16,7 @@ struct MapaComunidadView: View {
     @State private var camara: MapCameraPosition = .userLocation(fallback: .automatic)
 
     private var visibles: [PublicacionMascota] {
-        publicaciones.filter { $0.tieneCoordenadasValidas && estado.incluye($0) }
+        publicaciones.filter { $0.tieneCoordenadasValidas && estado.incluye($0, ubicacion: ubicacion) }
     }
 
     private var abierta: PublicacionMascota? {
@@ -63,24 +66,28 @@ struct MapaComunidadView: View {
         }
         .onChange(of: estado.categoria) { _, _ in encuadrarTodo() }
         .onChange(of: estado.filtro) { _, _ in encuadrarTodo() }
+        .onChange(of: estado.especieFiltro) { _, _ in encuadrarTodo() }
+        .onChange(of: estado.radioDistancia) { _, _ in encuadrarTodo() }
         .sensoryFeedback(.selection, trigger: abierta?.id)
     }
 
-    /// Centra la publicación en la mitad superior, que es la que queda libre
-    /// cuando el panel está a media altura.
+    /// Centra la publicación en el área libre del mapa (toda la mitad derecha en
+    /// horizontal, o la mitad superior en vertical cuando el panel está a media altura).
     private func enfocar(_ p: PublicacionMascota) {
-        let centro = CLLocationCoordinate2D(latitude: p.latitud - 0.0032, longitude: p.longitud)
+        let ajusteLatitud = enPanelLateral ? 0 : -0.0032
+        let centro = CLLocationCoordinate2D(latitude: p.latitud + ajusteLatitud, longitude: p.longitud)
         withAnimation(.smooth(duration: 0.7)) {
             camara = .region(MKCoordinateRegion(
                 center: centro,
-                span: MKCoordinateSpan(latitudeDelta: 0.016, longitudeDelta: 0.016)
+                span: MKCoordinateSpan(latitudeDelta: enPanelLateral ? 0.014 : 0.016, longitudeDelta: enPanelLateral ? 0.014 : 0.016)
             ))
         }
     }
 
     /// Cuando el panel está abajo (.minimo), centra el pin en toda el área libre del mapa.
     private func enfocarCompleto(_ p: PublicacionMascota) {
-        let centro = CLLocationCoordinate2D(latitude: p.latitud - 0.0012, longitude: p.longitud)
+        let ajusteLatitud = enPanelLateral ? 0 : -0.0012
+        let centro = CLLocationCoordinate2D(latitude: p.latitud + ajusteLatitud, longitude: p.longitud)
         withAnimation(.smooth(duration: 0.6)) {
             camara = .region(MKCoordinateRegion(
                 center: centro,

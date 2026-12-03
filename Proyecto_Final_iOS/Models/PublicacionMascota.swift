@@ -112,6 +112,12 @@ enum CategoriaPublicacion: String, Codable, CaseIterable {
     }
 }
 
+struct NotaSeguimiento: Identifiable, Hashable {
+    let id: Int
+    let fecha: Date
+    let texto: String
+}
+
 @Model
 final class PublicacionMascota {
     var id: UUID
@@ -127,6 +133,7 @@ final class PublicacionMascota {
     var zona: String = ""
     var edadAproximada: String = ""
     var esFavorito: Bool = false
+    var bitacoraNotas: String = ""
 
     // Sensor GPS (3.2)
     var latitud: Double
@@ -214,6 +221,46 @@ final class PublicacionMascota {
         return URL(string: "https://wa.me/\(numero)?text=\(texto)")
     }
 
+    var enlaceMapas: URL? {
+        guard tieneCoordenadasValidas else { return nil }
+        let nombre = nombreMascota.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Mascota"
+        return URL(string: "https://maps.apple.com/?ll=\(latitud),\(longitud)&q=\(nombre)")
+    }
+
+    var notasSeguimiento: [NotaSeguimiento] {
+        bitacoraNotas
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .enumerated()
+            .compactMap { indice, linea in
+                let partes = linea.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+                guard partes.count == 2,
+                      let marcaTiempo = TimeInterval(partes[0]) else { return nil }
+                let texto = String(partes[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !texto.isEmpty else { return nil }
+                return NotaSeguimiento(id: indice, fecha: Date(timeIntervalSince1970: marcaTiempo), texto: texto)
+            }
+            .sorted { $0.fecha > $1.fecha }
+    }
+
+    func agregarNota(_ texto: String, fecha: Date = .now) {
+        let limpio = texto
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "|", with: "·")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return }
+        let linea = "\(Int(fecha.timeIntervalSince1970))|\(limpio)"
+        bitacoraNotas = bitacoraNotas.isEmpty ? linea : "\(bitacoraNotas)\n\(linea)"
+    }
+
+    func eliminarNota(_ nota: NotaSeguimiento) {
+        let objetivo = "\(Int(nota.fecha.timeIntervalSince1970))|\(nota.texto)"
+        var lineas = bitacoraNotas.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        if let i = lineas.firstIndex(of: objetivo) {
+            lineas.remove(at: i)
+            bitacoraNotas = lineas.joined(separator: "\n")
+        }
+    }
+
     init(
         titulo: String,
         nombreMascota: String,
@@ -226,6 +273,7 @@ final class PublicacionMascota {
         zona: String = "",
         edadAproximada: String = "",
         esFavorito: Bool = false,
+        bitacoraNotas: String = "",
         latitud: Double = 0.0,
         longitud: Double = 0.0,
         sonidoAsociado: String = "silbato",
@@ -243,6 +291,7 @@ final class PublicacionMascota {
         self.zona = zona
         self.edadAproximada = edadAproximada
         self.esFavorito = esFavorito
+        self.bitacoraNotas = bitacoraNotas
         self.latitud = latitud
         self.longitud = longitud
         self.sonidoAsociado = sonidoAsociado
@@ -327,6 +376,7 @@ struct CopiaPublicacion {
     let zona: String
     let edadAproximada: String
     let esFavorito: Bool
+    let bitacoraNotas: String
     let latitud: Double
     let longitud: Double
     let sonidoAsociado: String
@@ -345,6 +395,7 @@ struct CopiaPublicacion {
         zona = p.zona
         edadAproximada = p.edadAproximada
         esFavorito = p.esFavorito
+        bitacoraNotas = p.bitacoraNotas
         latitud = p.latitud
         longitud = p.longitud
         sonidoAsociado = p.sonidoAsociado
@@ -364,6 +415,7 @@ struct CopiaPublicacion {
             zona: zona,
             edadAproximada: edadAproximada,
             esFavorito: esFavorito,
+            bitacoraNotas: bitacoraNotas,
             latitud: latitud,
             longitud: longitud,
             sonidoAsociado: sonidoAsociado,
